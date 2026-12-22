@@ -68,6 +68,12 @@ class ProfileActions {
 
   Future<String?> setDisplayName(String name) =>
       _run((repo, id) => repo.updateDisplayName(id, name));
+
+  Future<String?> setDefaultRestSeconds(int seconds) =>
+      _run((repo, id) => repo.updateDefaultRestSeconds(id, seconds));
+
+  Future<String?> setAutoStartRestTimer({required bool enabled}) =>
+      _run((repo, id) => repo.updateAutoStartRestTimer(id, enabled: enabled));
 }
 
 final profileActionsProvider = Provider<ProfileActions>(ProfileActions.new);

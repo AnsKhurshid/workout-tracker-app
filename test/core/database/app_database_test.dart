@@ -15,12 +15,24 @@ void main() {
 
     await db.ensureOpen();
 
-    expect(db.schemaVersion, 1);
+    expect(db.schemaVersion, 3);
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
         .map((row) => row.read<String>('name'))
         .get();
-    expect(tables, containsAll(['profiles', 'app_settings', 'sync_outbox', 'sync_cursors']));
+    expect(
+      tables,
+      containsAll([
+        'profiles',
+        'app_settings',
+        'sync_outbox',
+        'sync_cursors',
+        'exercises',
+        'workout_plans',
+        'plan_exercises',
+        'plan_exercise_sets',
+      ]),
+    );
 
     final fk = await db.customSelect('PRAGMA foreign_keys').getSingle();
     expect(fk.data.values.first, 1);

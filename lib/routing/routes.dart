@@ -16,5 +16,21 @@ abstract final class Routes {
   static const progress = '/progress';
   static const profile = '/profile';
 
+  // Workouts tab: plans and the exercise library (Phase 3).
+  static String plan(String planId) => '$workouts/plans/$planId';
+  static String planExercise(String planId, String planExerciseId) =>
+      '${plan(planId)}/exercises/$planExerciseId';
+  static String planAddExercise(String planId) => '${plan(planId)}/add-exercise';
+  static const exercises = '$workouts/exercises';
+  static const newExercise = '$exercises/new';
+  static String exercise(String exerciseId) => '$exercises/$exerciseId';
+  static String editExercise(String exerciseId) => '${exercise(exerciseId)}/edit';
+
+  // Workout session (Phase 4): full screen, outside the tab shell.
+  static const activeWorkout = '/workout/active';
+  static const activeWorkoutAddExercise = '$activeWorkout/add-exercise';
+  static const activeWorkoutNewExercise = '$activeWorkout/new-exercise';
+  static String workoutSummary(String workoutId) => '/workout/summary/$workoutId';
+
   static const publicRoutes = {welcome, login, register, checkEmail, forgotPassword};
 }

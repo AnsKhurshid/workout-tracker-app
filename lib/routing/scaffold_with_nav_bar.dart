@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/workouts/presentation/widgets/active_workout_bar.dart';
+
 /// The authenticated shell: bottom navigation with four tabs. Each tab keeps
 /// its own navigation stack and state (`StatefulShellRoute.indexedStack`).
 class ScaffoldWithNavBar extends StatelessWidget {
@@ -35,19 +37,25 @@ class ScaffoldWithNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: navigationShell,
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: Theme.of(context).dividerTheme.color!)),
-        ),
-        child: NavigationBar(
-          selectedIndex: navigationShell.currentIndex,
-          destinations: destinations,
-          onDestinationSelected: (index) => navigationShell.goBranch(
-            index,
-            // Tapping the current tab again returns to its first page.
-            initialLocation: index == navigationShell.currentIndex,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ActiveWorkoutBar(),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: Theme.of(context).dividerTheme.color!)),
+            ),
+            child: NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              destinations: destinations,
+              onDestinationSelected: (index) => navigationShell.goBranch(
+                index,
+                // Tapping the current tab again returns to its first page.
+                initialLocation: index == navigationShell.currentIndex,
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

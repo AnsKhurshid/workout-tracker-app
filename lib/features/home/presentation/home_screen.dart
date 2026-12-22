@@ -9,9 +9,11 @@ import '../../../core/widgets/state_views.dart';
 import '../../../routing/routes.dart';
 import '../../authentication/presentation/auth_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
+import '../../workout_plans/presentation/plan_providers.dart';
+import '../../workouts/presentation/start_workout.dart';
 
-/// Dashboard. Workout data does not exist yet (Phases 3 to 5), so every
-/// section shows an honest empty state instead of sample numbers.
+/// Dashboard. Statistics and recent activity arrive in Phase 5, so those
+/// sections show honest empty states instead of sample numbers.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -24,21 +26,7 @@ class HomeScreen extends ConsumerWidget {
           children: [
             const _Greeting(),
             AppSpacing.gapLg,
-            SectionCard(
-              title: "Today's workout",
-              icon: Icons.today_rounded,
-              child: EmptyState(
-                compact: true,
-                icon: Icons.event_note_outlined,
-                title: 'No workouts yet',
-                message: 'Create your first workout plan to get started.',
-                action: OutlinedButton.icon(
-                  onPressed: () => context.go(Routes.workouts),
-                  icon: const Icon(Icons.fitness_center_rounded),
-                  label: const Text('Go to Workouts'),
-                ),
-              ),
-            ),
+            const _TodayCard(),
             AppSpacing.gapMd,
             SectionCard(
               title: 'Quick start',
@@ -51,11 +39,10 @@ class HomeScreen extends ConsumerWidget {
                     style: context.text.bodyMedium,
                   ),
                   AppSpacing.gapMd,
-                  const FilledButton(onPressed: null, child: Text('Start empty workout')),
-                  AppSpacing.gapXs,
-                  Text(
-                    'Workout logging is coming in an upcoming update.',
-                    style: context.text.bodySmall,
+                  FilledButton.icon(
+                    onPressed: () => startWorkoutFlow(context, ref),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Start empty workout'),
                   ),
                 ],
               ),
@@ -84,6 +71,35 @@ class HomeScreen extends ConsumerWidget {
             ),
             AppSpacing.gapXl,
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Points to the user's plans. Choosing today's plan is Phase 5 (open
+/// question 2).
+class _TodayCard extends ConsumerWidget {
+  const _TodayCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(plansProvider).value?.where((p) => p.isActive).length ?? 0;
+    return SectionCard(
+      title: "Today's workout",
+      icon: Icons.today_rounded,
+      child: EmptyState(
+        compact: true,
+        icon: Icons.event_note_outlined,
+        title: 'No workouts yet',
+        message: active == 0
+            ? 'Create your first workout plan to get started.'
+            : 'You have $active active plan${active == 1 ? '' : 's'}. Open one and tap '
+                  'Start workout.',
+        action: OutlinedButton.icon(
+          onPressed: () => context.go(Routes.workouts),
+          icon: const Icon(Icons.fitness_center_rounded),
+          label: Text(active == 0 ? 'Go to Workouts' : 'View plans'),
         ),
       ),
     );

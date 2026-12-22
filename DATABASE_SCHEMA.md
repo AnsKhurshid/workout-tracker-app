@@ -123,7 +123,8 @@ via the session, not duplicated.
 | `id` | uuid PK | System rows use deterministic UUIDv5 IDs. |
 | `owner_id` | uuid → `auth.users` cascade, nullable | `NULL` = system exercise. |
 | `name` | text 1–100 | Not unique (see decision D8). |
-| `primary_muscle_group` | `muscle_group` | This is the exercise **category** used for filtering (open question 1). |
+| `category` | `exercise_category` (required) | Chest, Back, Shoulders, Biceps, Triceps, Legs, Core, Cardio, Other. Drives the library filter. Added in Phase 3. |
+| `primary_muscle_group` | `muscle_group`, nullable | Optional specific muscle (e.g. Lats, Front delts). Separate from the category (open question 1, decided in Phase 3). |
 | `secondary_muscle_groups` | `muscle_group[]` default `{}` | Must not contain the primary. |
 | `equipment` | `equipment_type`, nullable | |
 | `description` | text ≤ 2000, nullable | |
@@ -131,7 +132,16 @@ via the session, not duplicated.
 | `is_custom` | bool, generated `owner_id is not null` | Read-only. |
 | sync columns | | |
 
-Index: `(owner_id, server_updated_at)`.
+Indexes: `(owner_id, server_updated_at)`, `(category)`.
+
+**Phase 3 change** (`20261222000100_exercise_category_and_muscles.sql`): the
+old `muscle_group` enum (the nine categories) became `exercise_category`, and
+`muscle_group` is now a finer list of 19 muscles (`chest`, `lats`,
+`upper_back`, `traps`, `lower_back`, `front_delts`, `side_delts`,
+`rear_delts`, `biceps`, `triceps`, `forearms`, `abs`, `obliques`,
+`hip_flexors`, `glutes`, `quads`, `hamstrings`, `adductors`, `calves`).
+Existing rows keep their old value as the category; the muscle columns are
+mapped to the closest muscle, and the system exercises get curated values.
 
 ### 4.3 `workout_plans`
 
@@ -300,9 +310,11 @@ partially pushed batch is always consistent and simply resumes on retry.
 ## 7. Local SQLite schema (Drift)
 
 Schema version 1 (Phase 2) contains `profiles` (mirror) plus the local-only
-`app_settings`, `sync_outbox` and `sync_cursors`. Later phases add the other
-seven mirrored tables as new schema versions, with the same column names as
-Postgres. Snapshot: `drift_schemas/drift_schema_v1.json`.
+`app_settings`, `sync_outbox` and `sync_cursors`. Version 2 (Phase 3) adds
+`exercises`, `workout_plans`, `plan_exercises` and `plan_exercise_sets`.
+Version 3 (Phase 4) adds `workouts`, `workout_exercises` and `workout_sets`.
+All mirrored tables use the same column names as Postgres. Snapshots:
+`drift_schemas/drift_schema_v1.json` to `drift_schema_v3.json`.
 
 | Difference | Reason |
 |---|---|

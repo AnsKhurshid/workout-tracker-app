@@ -81,40 +81,67 @@ Full report: [docs/phase-reports/PHASE_2_REPORT.md](docs/phase-reports/PHASE_2_R
 against a real Supabase project (no credentials were available), and builds
 on a real Android or iOS device (no SDKs in the build environment).
 
-## Phase 3 — Workout management ⬜
+## Phase 3 — Workout management ✅
 
-1. Exercise library: list with search and muscle-group filter, details,
-   create/edit/delete custom exercises (system ones read-only), duplicate-name
-   warning.
-2. Workout plans: list (active and inactive), create, edit, delete (soft,
-   confirmed), duplicate (deep copy with new IDs), activate/deactivate.
-3. Plan editor: add/remove exercises from the library, drag to reorder, per
-   exercise: set template (quick "N × reps @ weight" plus per-set edit, warm-up
-   or working), rest duration, notes.
-4. Tests: plan CRUD, duplication independence (editing a copy never changes the
-   original), exercise assignment, reordering, system-exercise protection,
-   validation.
+Delivered (see [docs/phase-reports/PHASE_3_REPORT.md](docs/phase-reports/PHASE_3_REPORT.md)):
 
-**Exit criteria:** plans fully manageable offline; every change queued in the outbox.
+1. Category vs muscle group (open question 1, decided): new Supabase migration
+   making `category` required and `primary_muscle_group` optional, with a
+   finer muscle list. Smoke test in `supabase/tests/`.
+2. Drift database v2: `exercises`, `workout_plans`, `plan_exercises`,
+   `plan_exercise_sets`. The 58 system exercises are bundled and seeded on the
+   device, so the library works offline from the first launch.
+3. Exercise library: search (name, muscles, equipment), category filter and
+   "My exercises", details, create/edit/delete custom exercises (system ones
+   read-only), duplicate-name warning. Deleting a custom exercise also
+   removes it from plans, after a confirmation that says how many.
+4. Workout plans: list (active first, inactive section), create, rename,
+   delete (soft, confirmed), duplicate (deep copy with new IDs),
+   activate/deactivate.
+5. Plan editor: add exercises from the library, remove, drag to reorder; per
+   exercise: set template (warm-up or working, reps, weight in the user's
+   unit), Quick fill "N × reps @ weight", rest time, notes.
+6. Every change is written locally with its outbox entry in one transaction.
+7. Tests: 123 passing, including plan CRUD, duplication independence,
+   exercise assignment, reordering, system-exercise protection, validation,
+   the v1 → v2 database migration and screen flows.
 
-## Phase 4 — Workout execution ⬜
+**Exit criteria met:** plans are fully manageable offline and every change is
+queued in the outbox. Uploading the queue is Phase 6 (sync engine).
 
-1. Start from a plan (snapshot transaction) or Quick Start (empty).
-2. Active workout screen per ARCHITECTURE §10: inline previous performance
-   (the query ships here; history UI comes in Phase 5), set rows with numeric
-   input, one-tap complete, add/remove sets, warm-up vs working, per-set weight,
-   bodyweight exercises, skip, add exercise mid-workout, reorder, exercise notes.
-3. Autosave of every change; restore on app restart; resume bar on all tabs.
-4. Rest timer: start/pause/resume/skip/±15 s, auto-start, persisted and
-   wall-clock based; optional notification (open question 6).
-5. Finish workout (summary, confirm if sets are incomplete) and abandon
-   (confirmed).
-6. Tests: snapshot independence from later plan edits, set logging and
-   validation, previous performance selection, completion/abandon state
-   transitions, restore after "restart" (re-open database), timer maths across
-   simulated background time.
+## Phase 4 — Workout execution ✅
 
-**Exit criteria:** a full workout can be logged offline and survives app kill.
+Delivered (see [docs/phase-reports/PHASE_4_REPORT.md](docs/phase-reports/PHASE_4_REPORT.md)):
+
+1. Drift database v3: `workouts`, `workout_exercises`, `workout_sets`, same
+   columns as Postgres. Migration v2 → v3 tested.
+2. Start from a plan (one transaction copies names, rest, notes and set
+   targets, so later plan edits never change a workout) or Quick start
+   (empty). Only one workout can be in progress; starting another offers
+   Resume or Discard and start.
+3. Active workout screen: elapsed time, "Last time" line and PREVIOUS column
+   per set, weight/reps fields with suggestions shown as hints, one-tap tick,
+   add/delete sets, warm-up vs working, bodyweight exercises (no weight
+   column), skip, add exercise mid-workout, move up/down, remove, exercise
+   and workout notes.
+4. Every change is saved at once (typing is saved after a short pause), so a
+   killed app reopens with the workout intact. A resume bar shows on every tab.
+5. Rest timer: auto-starts on tick (Profile setting), start/pause/resume/
+   skip/±15 s, based on the wall clock and saved on the device, so it survives
+   a restart. Optional notification when rest ends (toggle in Profile).
+6. Finish (confirms when sets are not ticked) shows a summary: duration,
+   exercises, sets, volume. Discard (confirmed) keeps the workout as
+   `abandoned`.
+7. Tests: 152 passing, including snapshot independence, set logging and
+   validation, previous performance, finish/abandon, restore after reopening
+   the database, timer maths across simulated time, and screen flows.
+
+Decisions used: open question 4 (keep abandoned workouts, excluded from
+previous performance), 5 (suggest from the previous same-position set, then
+the plan target, then empty) and 6 (include the notification, with a toggle).
+
+**Exit criteria met:** a full workout can be logged offline and survives app
+kill. Uploading workouts is Phase 6.
 
 ## Phase 5 — History and analytics ⬜
 
@@ -167,25 +194,24 @@ on a real Android or iOS device (no SDKs in the build environment).
 These affect behaviour or architecture. Each has a recommendation that will be
 used unless you decide otherwise.
 
-1. **Category vs primary muscle group.** The spec lists both, and the default
-   categories (Chest, Back, …, Cardio, Other) are muscle groups. *Recommendation:*
-   treat them as one field (`primary_muscle_group`), used for filtering, with
-   optional secondary muscle groups.
+1. **Category vs primary muscle group.** *Decided:* keep them as separate
+   fields. Category is required; primary muscle group is optional. Done in
+   Phase 3.
 2. **"Today's workout" on Home.** v1 has no plan scheduling. *Recommendation:*
    suggest the active plan done least recently ("Up next"), clearly labelled as
    a suggestion; no scheduling table in v1.
 3. **Workout streak definition.** *Recommendation:* consecutive calendar weeks
    (Mon–Sun, device time zone) with at least one completed workout. Daily
    streaks punish rest days.
-4. **Abandoned workouts.** *Recommendation:* keep them with status `abandoned`
+4. **Abandoned workouts.** *Used in Phase 4 (history part in Phase 5).* *Recommendation:* keep them with status `abandoned`
    (never silently delete data), hide them from history by default with a
    filter to show them, exclude them from stats and previous performance, and
    allow deleting them.
-5. **Pre-filling set values.** *Recommendation:* pre-fill each set's weight and
+5. **Pre-filling set values.** *Used in Phase 4.* *Recommendation:* pre-fill each set's weight and
    reps from the previous performance for the same set position, falling back to
    the plan target, falling back to empty. Values are editable suggestions and
    a set only counts once ticked.
-6. **Rest timer notification.** Alerting while the phone is locked needs
+6. **Rest timer notification.** *Used in Phase 4.* Alerting while the phone is locked needs
    `flutter_local_notifications` and a notification permission prompt.
    *Recommendation:* include it, with a toggle in Profile.
 7. **Platforms.** The project was created for Android and iOS only.

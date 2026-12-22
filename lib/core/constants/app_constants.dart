@@ -16,4 +16,18 @@ abstract final class AppConstants {
   static const passwordMaxLength = 72; // bcrypt limit used by Supabase Auth
 
   static const defaultRestSeconds = 90;
+
+  // Exercises and plans (mirror the CHECK constraints on those tables).
+  static const nameMaxLength = 100;
+  static const longTextMaxLength = 2000;
+  static const maxRestSeconds = 3600;
+  static const maxReps = 999;
+  static const maxWeightKg = 2000.0;
+
+  /// App limit (not a database rule) that keeps a set template reasonable.
+  static const maxSetsPerExercise = 20;
+
+  /// Sets given to an exercise when it is added to a plan.
+  static const defaultPlanSets = 3;
+  static const defaultPlanReps = 10;
 }
