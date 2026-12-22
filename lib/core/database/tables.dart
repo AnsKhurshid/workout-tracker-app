@@ -196,13 +196,39 @@ class WorkoutPlans extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-/// Mirror of `public.plan_exercises`: an exercise placed in a plan.
+/// Mirror of `public.plan_days`: a named day of a plan ("Day 1 - Push"),
+/// in order. Holds the plan's exercises for that day.
+@DataClassName('PlanDayRow')
+@TableIndex(name: 'plan_days_plan_idx', columns: {#planId, #position})
+class PlanDays extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text().named('user_id')();
+  TextColumn get planId => text().named('plan_id').references(WorkoutPlans, #id)();
+  TextColumn get name => text().check(name.length.isBetweenValues(1, 100))();
+  IntColumn get position => integer().check(position.isBiggerOrEqualValue(0))();
+
+  /// A rest day holds no exercises and cannot be started.
+  BoolColumn get isRestDay => boolean().named('is_rest_day').withDefault(const Constant(false))();
+  TextColumn get notes => text().nullable().check(notes.length.isSmallerOrEqualValue(2000))();
+  DateTimeColumn get createdAt => dateTime().named('created_at')();
+  DateTimeColumn get updatedAt => dateTime().named('updated_at')();
+  DateTimeColumn get deletedAt => dateTime().named('deleted_at').nullable()();
+  DateTimeColumn get serverUpdatedAt => dateTime().named('server_updated_at').nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Mirror of `public.plan_exercises`: an exercise placed in a day of a plan.
+/// `plan_id` is kept alongside `plan_day_id` (it is the day's plan).
 @DataClassName('PlanExerciseRow')
 @TableIndex(name: 'plan_exercises_plan_idx', columns: {#planId, #position})
+@TableIndex(name: 'plan_exercises_day_idx', columns: {#planDayId, #position})
 class PlanExercises extends Table {
   TextColumn get id => text()();
   TextColumn get userId => text().named('user_id')();
   TextColumn get planId => text().named('plan_id').references(WorkoutPlans, #id)();
+  TextColumn get planDayId => text().named('plan_day_id').references(PlanDays, #id)();
   TextColumn get exerciseId => text().named('exercise_id').references(Exercises, #id)();
   IntColumn get position => integer().check(position.isBiggerOrEqualValue(0))();
   IntColumn get restSeconds => integer()
@@ -259,6 +285,9 @@ class Workouts extends Table {
   /// Quick Start). Not a foreign key locally, so deleting a plan never
   /// touches history.
   TextColumn get planId => text().named('plan_id').nullable()();
+
+  /// The plan day the workout was started from (provenance only, no FK).
+  TextColumn get planDayId => text().named('plan_day_id').nullable()();
   TextColumn get name => text().check(name.length.isBetweenValues(1, 100))();
 
   /// `in_progress`, `completed` or `abandoned` (Postgres `workout_status`).

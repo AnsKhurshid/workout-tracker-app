@@ -56,6 +56,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
     id: r.id,
     name: r.name,
     planId: r.planId,
+    planDayId: r.planDayId,
     status: WorkoutStatus.fromDb(r.status),
     startedAt: r.startedAt,
     endedAt: r.endedAt,
@@ -284,7 +285,20 @@ class DriftWorkoutRepository implements WorkoutRepository {
     if (active != null) throw WorkoutInProgressException(_workout(active));
   }
 
-  Future<String> _insertWorkout(String userId, {required String name, String? planId}) async {
+  /// "Push Pull Legs · Pull", kept within the name limit.
+  static String workoutName(String planName, String dayName) {
+    final full = '$planName · $dayName';
+    return full.length <= AppConstants.nameMaxLength
+        ? full
+        : full.substring(0, AppConstants.nameMaxLength).trimRight();
+  }
+
+  Future<String> _insertWorkout(
+    String userId, {
+    required String name,
+    String? planId,
+    String? planDayId,
+  }) async {
     final id = _ids.newId();
     final now = _clock.nowUtc();
     await _db
@@ -294,6 +308,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
             id: id,
             userId: userId,
             planId: Value(planId),
+            planDayId: Value(planDayId),
             name: name,
             startedAt: now,
             createdAt: now,
@@ -378,25 +393,37 @@ class DriftWorkoutRepository implements WorkoutRepository {
   }
 
   @override
-  Future<String> startFromPlan(String userId, String planId) => _guard('start workout', () {
+  Future<String> startFromDay(String userId, String dayId) => _guard('start workout', () {
     return _db.transaction(() async {
       await _ensureNoneActive(userId);
-      final plan =
-          await (_db.select(
-                _db.workoutPlans,
-              )..where((p) => p.id.equals(planId) & p.userId.equals(userId) & p.deletedAt.isNull()))
+      final day =
+          await (_db.select(_db.planDays)
+                ..where((d) => d.id.equals(dayId) & d.userId.equals(userId) & d.deletedAt.isNull()))
               .getSingleOrNull();
-      if (plan == null) throw const ValidationFailure('This plan no longer exists.');
+      final plan = day == null
+          ? null
+          : await (_db.select(
+              _db.workoutPlans,
+            )..where((p) => p.id.equals(day.planId) & p.deletedAt.isNull())).getSingleOrNull();
+      if (day == null || plan == null) {
+        throw const ValidationFailure('This plan day no longer exists.');
+      }
+      if (day.isRestDay) throw const ValidationFailure('This is a rest day.');
 
       final pe = _db.planExercises;
       final ex = _db.exercises;
       final items =
           await (_db.select(pe).join([innerJoin(ex, ex.id.equalsExp(pe.exerciseId))])
-                ..where(pe.planId.equals(planId) & pe.deletedAt.isNull())
+                ..where(pe.planDayId.equals(dayId) & pe.deletedAt.isNull())
                 ..orderBy([OrderingTerm.asc(pe.position), OrderingTerm.asc(pe.createdAt)]))
               .get();
 
-      final workoutId = await _insertWorkout(userId, name: plan.name, planId: plan.id);
+      final workoutId = await _insertWorkout(
+        userId,
+        name: workoutName(plan.name, day.name),
+        planId: plan.id,
+        planDayId: day.id,
+      );
       for (final (index, row) in items.indexed) {
         final item = row.readTable(pe);
         final templates =

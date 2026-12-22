@@ -30,9 +30,12 @@ void main() {
       logger: AppLogger(minLevel: LogLevel.error),
     );
     final id = await plans.createPlan(testUser.id, name: 'Push Day');
+    final day = await (app.db.select(
+      app.db.planDays,
+    )..where((d) => d.planId.equals(id))).getSingle();
     await plans.addExercise(
       testUser.id,
-      id,
+      day.id,
       SystemIds.benchPress,
       restSeconds: 90,
       sets: List.filled(3, const PlanSetTemplate(targetReps: 10, targetWeightKg: 60)),
@@ -51,6 +54,8 @@ void main() {
     await seedPlan(app);
     await tapTab(tester, 'Workouts');
     await tester.tap(find.text('Push Day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Day 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start workout'));
     await tester.pumpAndSettle();
@@ -162,6 +167,8 @@ void main() {
     await seedPlan(app);
     await tapTab(tester, 'Workouts');
     await tester.tap(find.text('Push Day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Day 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start workout'));
     await tester.pumpAndSettle();

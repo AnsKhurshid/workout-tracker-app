@@ -604,3 +604,16 @@ See the list at the end of [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md#open-questi
 | Volume = sum of weight × reps of ticked working sets of weighted exercises. Warm-ups and bodyweight sets are excluded. | Same rule Phase 5 statistics will use. |
 | Workouts are saved locally and queued in the outbox; upload is Phase 6. | As for plans in Phase 3. |
 
+## 20. Plan days (after Phase 4)
+
+Ans asked for a layer between a plan and its exercises: plan → days → exercises.
+
+| Change | Reason |
+|---|---|
+| New table `plan_days` (name, position, `is_rest_day`, notes). `plan_exercises` gets `plan_day_id`. | Days are named and ordered (Day 1, Day 2…), not tied to weekdays, as Ans chose. |
+| A rest day holds no exercises and can't be started. Turning a day into a rest day removes its exercises after a confirmation. | Ans asked for rest days. |
+| A new plan starts with an empty "Day 1". A day still called "Day N" is renamed when days are reordered or deleted. | Exercises can be added at once; numbering stays right. |
+| Workouts start from a day (`workouts.plan_day_id`), named "Plan · Day". | Each day is one session. |
+| Local schema v4 and Supabase migration `20261222000200_plan_days.sql` move existing plan exercises into a "Day 1" of their plan. | Plans made before the change keep everything. |
+| Screens: the plan screen lists days (drag to reorder, start, edit, duplicate, delete); the day screen holds the exercise list that used to be on the plan screen. | |
+

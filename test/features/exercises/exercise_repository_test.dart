@@ -142,7 +142,7 @@ void main() {
     test('delete is soft, removes it from plans and queues everything', () async {
       final id = await h.exercises.createCustom(userA, draft('Sled Push'));
       final planId = await h.plans.createPlan(userA, name: 'Legs');
-      final peId = await h.plans.addExercise(userA, planId, id, restSeconds: 90);
+      final peId = await h.plans.addExercise(userA, await h.day(planId), id, restSeconds: 90);
       expect(await h.exercises.watchPlanUsageCount(userA, id).first, 1);
 
       await h.exercises.deleteCustom(userA, id);

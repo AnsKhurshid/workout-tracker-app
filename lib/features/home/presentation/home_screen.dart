@@ -94,8 +94,8 @@ class _TodayCard extends ConsumerWidget {
         title: 'No workouts yet',
         message: active == 0
             ? 'Create your first workout plan to get started.'
-            : 'You have $active active plan${active == 1 ? '' : 's'}. Open one and tap '
-                  'Start workout.',
+            : 'You have $active active plan${active == 1 ? '' : 's'}. Open one and start '
+                  'a day.',
         action: OutlinedButton.icon(
           onPressed: () => context.go(Routes.workouts),
           icon: const Icon(Icons.fitness_center_rounded),

@@ -19,6 +19,7 @@ import '../features/exercises/presentation/screens/exercise_library_screen.dart'
 import '../features/home/presentation/home_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/progress/presentation/progress_screen.dart';
+import '../features/workout_plans/presentation/screens/plan_day_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_detail_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_exercise_screen.dart';
 import '../features/workout_plans/presentation/screens/workouts_screen.dart';
@@ -160,7 +161,19 @@ final _workoutRoutes = <RouteBase>[
     path: 'plans/:planId',
     builder: (_, state) => PlanDetailScreen(planId: state.pathParameters['planId']!),
     routes: [
-      GoRoute(path: 'add-exercise', builder: (_, _) => const ExerciseLibraryScreen(pickMode: true)),
+      GoRoute(
+        path: 'days/:dayId',
+        builder: (_, state) => PlanDayScreen(
+          planId: state.pathParameters['planId']!,
+          dayId: state.pathParameters['dayId']!,
+        ),
+        routes: [
+          GoRoute(
+            path: 'add-exercise',
+            builder: (_, _) => const ExerciseLibraryScreen(pickMode: true),
+          ),
+        ],
+      ),
       GoRoute(
         path: 'exercises/:planExerciseId',
         builder: (_, state) => PlanExerciseScreen(

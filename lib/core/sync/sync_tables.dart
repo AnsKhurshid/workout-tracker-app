@@ -6,6 +6,7 @@ abstract final class SyncTables {
   static const profiles = 'profiles';
   static const exercises = 'exercises';
   static const workoutPlans = 'workout_plans';
+  static const planDays = 'plan_days';
   static const planExercises = 'plan_exercises';
   static const planExerciseSets = 'plan_exercise_sets';
   static const workouts = 'workouts';
@@ -16,6 +17,7 @@ abstract final class SyncTables {
     profiles,
     exercises,
     workoutPlans,
+    planDays,
     planExercises,
     planExerciseSets,
     workouts,

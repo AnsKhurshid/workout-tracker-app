@@ -12,6 +12,7 @@ class WorkoutPlan {
     this.description,
     required this.isActive,
     required this.exerciseCount,
+    this.dayCount = 0,
     required this.updatedAt,
   });
 
@@ -19,7 +20,12 @@ class WorkoutPlan {
   final String name;
   final String? description;
   final bool isActive;
+
+  /// Exercises across all days.
   final int exerciseCount;
+
+  /// Days, rest days included.
+  final int dayCount;
   final DateTime updatedAt;
 }
 
@@ -74,6 +80,7 @@ class PlanExerciseItem {
   const PlanExerciseItem({
     required this.id,
     required this.planId,
+    required this.dayId,
     required this.exercise,
     required this.position,
     required this.restSeconds,
@@ -83,6 +90,7 @@ class PlanExerciseItem {
 
   final String id;
   final String planId;
+  final String dayId;
   final Exercise exercise;
   final int position;
   final int restSeconds;
@@ -93,11 +101,47 @@ class PlanExerciseItem {
   int get workingCount => sets.length - warmupCount;
 }
 
-/// A plan with its exercises in order.
+/// A day of a plan ("Day 1", "Push"...), with its exercises in order. A rest
+/// day has no exercises and cannot be started.
+@immutable
+class PlanDay {
+  const PlanDay({
+    required this.id,
+    required this.planId,
+    required this.name,
+    required this.position,
+    this.isRestDay = false,
+    this.notes,
+    this.exercises = const [],
+  });
+
+  final String id;
+  final String planId;
+  final String name;
+  final int position;
+  final bool isRestDay;
+  final String? notes;
+  final List<PlanExerciseItem> exercises;
+
+  /// "Day 2" for the second day.
+  String get number => 'Day ${position + 1}';
+
+  /// "Day 2 · Pull", or just "Day 2" when the name is the number.
+  String get label => name == number ? name : '$number · $name';
+
+  bool get canStart => !isRestDay && exercises.isNotEmpty;
+}
+
+/// A plan with its days in order.
 @immutable
 class PlanDetail {
-  const PlanDetail({required this.plan, required this.exercises});
+  const PlanDetail({required this.plan, required this.days});
 
   final WorkoutPlan plan;
-  final List<PlanExerciseItem> exercises;
+  final List<PlanDay> days;
+
+  /// Every exercise of every day, in day order.
+  List<PlanExerciseItem> get exercises => [for (final d in days) ...d.exercises];
+
+  PlanDay? day(String dayId) => days.where((d) => d.id == dayId).firstOrNull;
 }

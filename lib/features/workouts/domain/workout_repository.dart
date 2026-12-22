@@ -28,9 +28,10 @@ abstract interface class WorkoutRepository {
     String? excludeWorkoutId,
   });
 
-  /// Copies the plan into a new workout (snapshot) in one transaction.
-  /// Throws [WorkoutInProgressException] if one is already in progress.
-  Future<String> startFromPlan(String userId, String planId);
+  /// Copies one day of a plan into a new workout (snapshot) in one
+  /// transaction. Throws [WorkoutInProgressException] if one is already in
+  /// progress.
+  Future<String> startFromDay(String userId, String dayId);
 
   /// Starts an empty workout (Quick Start).
   Future<String> startEmpty(String userId, {String name = 'Quick workout'});

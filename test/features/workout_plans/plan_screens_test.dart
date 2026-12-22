@@ -34,6 +34,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Opens a day from the plan screen.
+  Future<void> openDay(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> addExercise(WidgetTester tester, String search, String name) async {
     await tester.tap(find.text('Add exercise').last);
     await tester.pumpAndSettle();
@@ -50,6 +56,10 @@ void main() {
     expect(find.text('58 exercises · browse, search and add your own'), findsOneWidget);
 
     await createPlan(tester, 'Push Day');
+    // A new plan starts with "Day 1".
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('No exercises yet'), findsOneWidget);
+    await openDay(tester, 'Day 1');
     expect(find.text('No exercises yet'), findsOneWidget);
 
     await addExercise(tester, 'bench', 'Barbell Bench Press');
@@ -88,6 +98,7 @@ void main() {
     final queued = await app.db.select(app.db.syncOutbox).get();
     expect(queued.map((e) => e.entityTable).toSet(), {
       'workout_plans',
+      'plan_days',
       'plan_exercises',
       'plan_exercise_sets',
     });
@@ -97,6 +108,7 @@ void main() {
     await pumpSignedIn(tester);
     await openWorkoutsTab(tester);
     await createPlan(tester, 'Legs');
+    await openDay(tester, 'Day 1');
     await addExercise(tester, 'squat', 'Back Squat');
     await tester.tap(find.text('Back Squat'));
     await tester.pumpAndSettle();
@@ -115,16 +127,19 @@ void main() {
     final app = await pumpSignedIn(tester);
     await openWorkoutsTab(tester);
     await createPlan(tester, 'Pull Day');
+    await openDay(tester, 'Day 1');
     await addExercise(tester, 'pull-up', 'Pull-Up');
     // Bodyweight exercises show no weight column.
     expect(find.textContaining('3 × 10 · Rest'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Plan options'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Duplicate'));
     await tester.pumpAndSettle();
     expect(find.text('Pull Day (copy)'), findsOneWidget);
-    expect(find.text('Pull-Up'), findsOneWidget);
+    expect(find.text('1 exercise · Pull-Up'), findsOneWidget);
 
     // Deactivate the copy.
     await tester.tap(find.byTooltip('Plan options'));
@@ -228,5 +243,82 @@ void main() {
     )..where((e) => e.ownerId.equals(testUser.id))).getSingle();
     expect(custom.category, 'legs');
     expect(custom.primaryMuscleGroup, isNull);
+  });
+
+  testWidgets('days: add a rest day, rename, reorder by menu, start from a day', (tester) async {
+    final app = await pumpSignedIn(tester);
+    await openWorkoutsTab(tester);
+    await createPlan(tester, 'PPL');
+
+    // Rename Day 1 to "Push" and add an exercise.
+    await tester.tap(find.byTooltip('Day options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit day'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Push');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day 1 · Push'), findsOneWidget);
+    await openDay(tester, 'Day 1 · Push');
+    await addExercise(tester, 'bench', 'Barbell Bench Press');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Add a rest day.
+    await tester.tap(find.text('Add day'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Day 2'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Day name'), 'Recovery');
+    await tester.tap(find.text('Rest day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day 2 · Recovery'), findsOneWidget);
+    expect(find.text('Rest day'), findsOneWidget);
+    expect(find.text('2 days (1 rest) · drag the handle to reorder'), findsOneWidget);
+    // Only the training day can be started.
+    expect(find.byTooltip('Start Day 1 · Push'), findsOneWidget);
+    expect(find.byTooltip('Start Day 2 · Recovery'), findsNothing);
+
+    // The rest day screen explains itself and offers no exercises.
+    await openDay(tester, 'Day 2 · Recovery');
+    expect(find.text('Rest day'), findsOneWidget);
+    expect(find.text('Add exercise'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Start the Push day from the plan.
+    await tester.tap(find.byTooltip('Start Day 1 · Push'));
+    await tester.pumpAndSettle();
+    expect(find.text('PPL · Push'), findsOneWidget);
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+    final workout = await app.db.select(app.db.workouts).getSingle();
+    expect(workout.planDayId, isNotNull);
+  });
+
+  testWidgets('delete a day from its screen', (tester) async {
+    final app = await pumpSignedIn(tester);
+    await openWorkoutsTab(tester);
+    await createPlan(tester, 'PPL');
+    await tester.tap(find.text('Add day'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Day 2'), findsOneWidget);
+
+    await openDay(tester, 'Day 1');
+    await tester.tap(find.byTooltip('Day options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Day 1?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    // Back on the plan: the old Day 2 is now Day 1.
+    expect(find.text('Day 1'), findsOneWidget);
+    expect(find.text('Day 2'), findsNothing);
+    final live = await (app.db.select(app.db.planDays)..where((d) => d.deletedAt.isNull())).get();
+    expect(live.single.position, 0);
   });
 }

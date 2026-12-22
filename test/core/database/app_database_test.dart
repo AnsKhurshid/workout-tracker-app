@@ -15,7 +15,7 @@ void main() {
 
     await db.ensureOpen();
 
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
     final tables = await db
         .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
         .map((row) => row.read<String>('name'))

@@ -20,7 +20,9 @@ abstract final class Routes {
   static String plan(String planId) => '$workouts/plans/$planId';
   static String planExercise(String planId, String planExerciseId) =>
       '${plan(planId)}/exercises/$planExerciseId';
-  static String planAddExercise(String planId) => '${plan(planId)}/add-exercise';
+  static String planDay(String planId, String dayId) => '${plan(planId)}/days/$dayId';
+  static String planDayAddExercise(String planId, String dayId) =>
+      '${planDay(planId, dayId)}/add-exercise';
   static const exercises = '$workouts/exercises';
   static const newExercise = '$exercises/new';
   static String exercise(String exerciseId) => '$exercises/$exerciseId';

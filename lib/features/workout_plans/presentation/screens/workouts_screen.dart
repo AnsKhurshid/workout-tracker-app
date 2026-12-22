@@ -141,6 +141,7 @@ class _PlanCard extends StatelessWidget {
         ),
         subtitle: Text(
           [
+            if (plan.dayCount > 0) '${plan.dayCount} day${plan.dayCount == 1 ? '' : 's'}',
             count == 0 ? 'No exercises yet' : '$count exercise${count == 1 ? '' : 's'}',
             ?description,
           ].join(' · '),

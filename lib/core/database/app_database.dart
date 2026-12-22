@@ -3,6 +3,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../models/exercise_enums.dart';
 import '../constants/app_constants.dart';
+import '../services/id_generator.dart';
 import 'seed/system_exercises.dart';
 import 'tables.dart';
 
@@ -18,6 +19,7 @@ part 'app_database.g.dart';
     SyncCursors,
     Exercises,
     WorkoutPlans,
+    PlanDays,
     PlanExercises,
     PlanExerciseSets,
     Workouts,
@@ -43,8 +45,9 @@ class AppDatabase extends _$AppDatabase {
   /// * 1: Phase 2 (profiles, settings, sync bookkeeping).
   /// * 2: Phase 3 (exercises and workout plans).
   /// * 3: Phase 4 (workout sessions).
+  /// * 4: plan days (plan -> days -> exercises).
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,12 +72,68 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(workoutExercisesExerciseIdx);
         await m.createIndex(workoutSetsParentIdx);
       }
+      if (from < 4) {
+        await m.createTable(planDays);
+        await m.createIndex(planDaysPlanIdx);
+        // Tables created by the steps above already have the new columns.
+        if (from >= 2) await _movePlanExercisesIntoDays(m);
+        if (from >= 3) await m.addColumn(workouts, workouts.planDayId);
+        await m.createIndex(planExercisesDayIdx);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
       await seedSystemExercises();
     },
   );
+
+  /// Schema 4: every existing plan that has exercises gets a "Day 1" holding
+  /// them, so nothing is lost. The new days are queued for upload.
+  Future<void> _movePlanExercisesIntoDays(Migrator m) async {
+    final plans = await customSelect(
+      'SELECT id, user_id, created_at, updated_at, deleted_at FROM workout_plans p '
+      'WHERE EXISTS (SELECT 1 FROM plan_exercises e WHERE e.plan_id = p.id)',
+    ).get();
+    final now = DateTime.now().toUtc();
+    for (final p in plans) {
+      final dayId = const IdGenerator().newId();
+      final userId = p.read<String>('user_id');
+      await customStatement(
+        'INSERT INTO plan_days (id, user_id, plan_id, name, position, created_at, updated_at, '
+        'deleted_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
+        [
+          dayId,
+          userId,
+          p.read<String>('id'),
+          'Day 1',
+          p.read<String>('created_at'),
+          p.read<String>('updated_at'),
+          p.readNullable<String>('deleted_at'),
+        ],
+      );
+      await into(syncOutbox).insert(
+        SyncOutboxCompanion.insert(
+          userId: userId,
+          entityTable: 'plan_days',
+          recordId: dayId,
+          enqueuedAt: now,
+          nextAttemptAt: now,
+        ),
+      );
+    }
+    await m.alterTable(
+      TableMigration(
+        planExercises,
+        newColumns: [planExercises.planDayId],
+        columnTransformer: {
+          planExercises.planDayId: const CustomExpression<String>(
+            '(SELECT d.id FROM plan_days d WHERE d.plan_id = plan_exercises.plan_id '
+            'ORDER BY d.position LIMIT 1)',
+          ),
+        },
+      ),
+    );
+  }
 
   /// Makes sure the built-in exercise library is on the device. Inserts
   /// missing rows and refreshes rows older than [SystemExercises.updatedAt];
