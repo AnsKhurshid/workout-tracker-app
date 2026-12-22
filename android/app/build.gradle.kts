@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "com.anskhurshid.gymtracker"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications and androidx.core need API 37 to compile.
+    // This does not change which phones can install the app (minSdk) or
+    // its runtime behaviour (targetSdk).
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
