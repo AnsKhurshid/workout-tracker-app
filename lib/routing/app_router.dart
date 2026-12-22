@@ -22,6 +22,8 @@ import '../features/progress/presentation/progress_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_detail_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_exercise_screen.dart';
 import '../features/workout_plans/presentation/screens/workouts_screen.dart';
+import '../features/workouts/presentation/screens/active_workout_screen.dart';
+import '../features/workouts/presentation/screens/workout_summary_screen.dart';
 import 'auth_redirect.dart';
 import 'routes.dart';
 import 'scaffold_with_nav_bar.dart';
@@ -73,6 +75,29 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // The deep link host (`.../auth-callback?code=...`) is consumed by
       // Supabase; if the router sees it, route to the right place.
       GoRoute(path: '/auth-callback', redirect: (_, _) => Routes.home),
+      // The workout session is full screen, above the tabs.
+      GoRoute(
+        path: Routes.activeWorkout,
+        builder: (_, _) => const ActiveWorkoutScreen(),
+        routes: [
+          GoRoute(
+            path: 'add-exercise',
+            builder: (_, _) => const ExerciseLibraryScreen(
+              pickMode: true,
+              newExercisePath: Routes.activeWorkoutNewExercise,
+            ),
+          ),
+          GoRoute(
+            path: 'new-exercise',
+            builder: (_, state) =>
+                ExerciseFormScreen(initialName: state.uri.queryParameters['name']),
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/workout/summary/:workoutId',
+        builder: (_, state) => WorkoutSummaryScreen(workoutId: state.pathParameters['workoutId']!),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => ScaffoldWithNavBar(navigationShell: shell),
         branches: [

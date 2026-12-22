@@ -16,6 +16,12 @@ abstract interface class ProfileRepository {
 
   Future<void> updateDisplayName(String userId, String displayName);
 
+  /// Rest time given to exercises added to plans or workouts (0–3600 s).
+  Future<void> updateDefaultRestSeconds(String userId, int seconds);
+
+  /// Whether ticking a set starts the rest timer.
+  Future<void> updateAutoStartRestTimer(String userId, {required bool enabled});
+
   /// True while this user has local changes not yet confirmed by the server.
   Stream<bool> watchHasPendingChanges(String userId);
 

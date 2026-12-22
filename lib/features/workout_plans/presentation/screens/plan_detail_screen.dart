@@ -9,6 +9,7 @@ import '../../../../core/utils/duration_format.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routing/routes.dart';
+import '../../../workouts/presentation/start_workout.dart';
 import '../../domain/plan_formatting.dart';
 import '../../domain/workout_plan.dart';
 import '../plan_display.dart';
@@ -186,6 +187,14 @@ class _PlanBody extends ConsumerWidget {
           ],
           if (plan.description != null) ...[
             Text(plan.description!, style: context.text.bodyLarge),
+            AppSpacing.gapSm,
+          ],
+          if (items.isNotEmpty) ...[
+            FilledButton.icon(
+              onPressed: () => startWorkoutFlow(context, ref, planId: plan.id),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Start workout'),
+            ),
             AppSpacing.gapSm,
           ],
           if (items.isNotEmpty)

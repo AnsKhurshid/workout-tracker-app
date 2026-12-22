@@ -61,7 +61,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   @override
   Stream<bool> watchHasPendingChanges(String userId) =>
-      _outbox.watchCount(userId).map((count) => count > 0);
+      _outbox.watchCount(userId, table: _table).map((count) => count > 0);
 
   @override
   Future<void> loadProfile(AuthUser user) async {
@@ -131,6 +131,18 @@ class ProfileRepositoryImpl implements ProfileRepository {
     if (error != null) throw ValidationFailure(error);
     return _update(userId, ProfilesCompanion(displayName: Value(displayName.trim())));
   }
+
+  @override
+  Future<void> updateDefaultRestSeconds(String userId, int seconds) {
+    if (seconds < 0 || seconds > 3600) {
+      throw const ValidationFailure('Rest must be between 0 and 60 minutes.');
+    }
+    return _update(userId, ProfilesCompanion(defaultRestSeconds: Value(seconds)));
+  }
+
+  @override
+  Future<void> updateAutoStartRestTimer(String userId, {required bool enabled}) =>
+      _update(userId, ProfilesCompanion(autoStartRestTimer: Value(enabled)));
 
   Future<void> _update(String userId, ProfilesCompanion changes) async {
     await _storage(

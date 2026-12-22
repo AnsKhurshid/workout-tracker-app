@@ -26,5 +26,11 @@ abstract final class Routes {
   static String exercise(String exerciseId) => '$exercises/$exerciseId';
   static String editExercise(String exerciseId) => '${exercise(exerciseId)}/edit';
 
+  // Workout session (Phase 4): full screen, outside the tab shell.
+  static const activeWorkout = '/workout/active';
+  static const activeWorkoutAddExercise = '$activeWorkout/add-exercise';
+  static const activeWorkoutNewExercise = '$activeWorkout/new-exercise';
+  static String workoutSummary(String workoutId) => '/workout/summary/$workoutId';
+
   static const publicRoutes = {welcome, login, register, checkEmail, forgotPassword};
 }

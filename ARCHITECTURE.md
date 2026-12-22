@@ -591,3 +591,16 @@ See the list at the end of [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md#open-questi
 | Plan exercises' sets are edited as a whole and saved with one "Save" (diffed per set). | One transaction per save, clear unsaved-changes handling, fewer outbox writes than saving every keystroke. |
 | App limit of 20 sets per exercise in a plan. | Not a database rule; keeps the editor usable. |
 | Phase 3 writes only to the local database and the outbox. | The sync engine (Phase 6) uploads plans and custom exercises. The profile still uploads itself as in Phase 2. |
+
+## 19. Phase 4 changes to the design
+
+| Change | Reason |
+|---|---|
+| Suggested weight/reps are shown as hints and only written when the set is ticked. | Unticked sets store no invented values (open question 5). |
+| One in-progress workout per user, enforced in the repository transaction. | Avoids two half-finished sessions; the start flow offers Resume or Discard. |
+| Rest timer state (end time, or remaining when paused) is stored in `app_settings` per user, not in the workout tables. | It is device state, not workout data; wall-clock maths means time in the background is counted correctly. |
+| Rest notification uses `flutter_local_notifications`, exact alarm when allowed, otherwise inexact (may be a little late). Toggle stored on the device. | Android 14 restricts exact alarms; the in-app timer stays exact either way. |
+| `workouts.plan_id` has no local foreign key. | Deleting a plan must never touch history; matches `set null` on the server. |
+| Volume = sum of weight × reps of ticked working sets of weighted exercises. Warm-ups and bodyweight sets are excluded. | Same rule Phase 5 statistics will use. |
+| Workouts are saved locally and queued in the outbox; upload is Phase 6. | As for plans in Phase 3. |
+

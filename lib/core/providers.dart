@@ -6,6 +6,7 @@ import 'database/app_database.dart';
 import 'logging/app_logger.dart';
 import 'services/clock.dart';
 import 'services/id_generator.dart';
+import 'services/rest_notifier.dart';
 import 'services/supabase_service.dart';
 import 'settings/app_settings_repository.dart';
 import 'sync/outbox.dart';
@@ -42,4 +43,8 @@ final appSettingsRepositoryProvider = Provider<AppSettingsRepository>(
 /// The theme the user picked; dark until the stored value has loaded.
 final themePreferenceProvider = StreamProvider<AppThemePreference>(
   (ref) => ref.watch(appSettingsRepositoryProvider).watchThemePreference(),
+);
+
+final restNotifierProvider = Provider<RestNotifier>(
+  (ref) => LocalRestNotifier(ref.watch(appLoggerProvider)),
 );

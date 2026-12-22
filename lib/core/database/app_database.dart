@@ -20,6 +20,9 @@ part 'app_database.g.dart';
     WorkoutPlans,
     PlanExercises,
     PlanExerciseSets,
+    Workouts,
+    WorkoutExercises,
+    WorkoutSets,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -39,8 +42,9 @@ class AppDatabase extends _$AppDatabase {
   ///
   /// * 1: Phase 2 (profiles, settings, sync bookkeeping).
   /// * 2: Phase 3 (exercises and workout plans).
+  /// * 3: Phase 4 (workout sessions).
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -55,6 +59,15 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(planExerciseSets);
         await m.createIndex(planExercisesPlanIdx);
         await m.createIndex(planExerciseSetsParentIdx);
+      }
+      if (from < 3) {
+        await m.createTable(workouts);
+        await m.createTable(workoutExercises);
+        await m.createTable(workoutSets);
+        await m.createIndex(workoutsUserStatusIdx);
+        await m.createIndex(workoutExercisesWorkoutIdx);
+        await m.createIndex(workoutExercisesExerciseIdx);
+        await m.createIndex(workoutSetsParentIdx);
       }
     },
     beforeOpen: (details) async {

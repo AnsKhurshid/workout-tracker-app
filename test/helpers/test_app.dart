@@ -21,6 +21,8 @@ class TestApp {
     required this.remote,
     required this.supabase,
     required this.logger,
+    required this.notifier,
+    required this.clock,
   });
 
   final FakeAuthRepository auth;
@@ -28,6 +30,8 @@ class TestApp {
   final FakeProfileRemote remote;
   final FakeSupabaseService supabase;
   final AppLogger logger;
+  final FakeRestNotifier notifier;
+  final FixedClock clock;
 }
 
 /// Pumps the real app with fakes for every external dependency: no network,
@@ -50,6 +54,8 @@ Future<TestApp> pumpTestApp(
     remote: remote ?? FakeProfileRemote(),
     supabase: supabase ?? FakeSupabaseService(),
     logger: AppLogger(minLevel: LogLevel.error),
+    notifier: FakeRestNotifier(),
+    clock: FixedClock(DateTime.utc(2026, 11, 2, 12)),
   );
 
   await tester.pumpWidget(
@@ -57,7 +63,8 @@ Future<TestApp> pumpTestApp(
       overrides: [
         appLoggerProvider.overrideWithValue(app.logger),
         envConfigProvider.overrideWithValue(env),
-        clockProvider.overrideWithValue(FixedClock(DateTime.utc(2026, 11, 2, 12))),
+        clockProvider.overrideWithValue(app.clock),
+        restNotifierProvider.overrideWithValue(app.notifier),
         appDatabaseProvider.overrideWithValue(app.db),
         supabaseServiceProvider.overrideWithValue(app.supabase),
         authRepositoryProvider.overrideWithValue(app.auth),

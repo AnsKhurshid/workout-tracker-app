@@ -16,9 +16,16 @@ import '../widgets/exercise_tile.dart';
 /// In picker mode ([pickMode]) tapping an exercise returns its id to the
 /// caller (used by the plan editor's "Add exercise").
 class ExerciseLibraryScreen extends ConsumerStatefulWidget {
-  const ExerciseLibraryScreen({super.key, this.pickMode = false});
+  const ExerciseLibraryScreen({
+    super.key,
+    this.pickMode = false,
+    this.newExercisePath = Routes.newExercise,
+  });
 
   final bool pickMode;
+
+  /// Where "New exercise" goes (the workout screen uses its own route).
+  final String newExercisePath;
 
   @override
   ConsumerState<ExerciseLibraryScreen> createState() => _ExerciseLibraryScreenState();
@@ -44,7 +51,7 @@ class _ExerciseLibraryScreenState extends ConsumerState<ExerciseLibraryScreen> {
   Future<void> _createExercise() async {
     final id = await context.push<String>(
       Uri(
-        path: Routes.newExercise,
+        path: widget.newExercisePath,
         queryParameters: _search.text.trim().isEmpty ? null : {'name': _search.text.trim()},
       ).toString(),
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:gym_tracker/core/config/env_config.dart';
 import 'package:gym_tracker/core/errors/app_failure.dart';
+import 'package:gym_tracker/core/services/rest_notifier.dart';
 import 'package:gym_tracker/core/services/supabase_service.dart';
 import 'package:gym_tracker/features/authentication/domain/auth_repository.dart';
 import 'package:gym_tracker/features/authentication/domain/auth_status.dart';
@@ -152,3 +153,28 @@ RemoteProfile remoteProfile({
   createdAt: DateTime.utc(2026, 1, 1),
   updatedAt: updatedAt,
 );
+
+/// Records rest timer notifications instead of showing them.
+class FakeRestNotifier implements RestNotifier {
+  final scheduled = <DateTime>[];
+  int cancels = 0;
+  int permissionRequests = 0;
+
+  DateTime? get pending => scheduled.isEmpty ? null : scheduled.last;
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
+
+  @override
+  Future<void> schedule(DateTime at, {required String title, required String body}) async =>
+      scheduled.add(at);
+
+  @override
+  Future<void> cancel() async {
+    cancels++;
+    scheduled.clear();
+  }
+}

@@ -234,7 +234,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Log out'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(OutlinedButton, 'Log out'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(OutlinedButton, 'Log out'));
       await tester.pumpAndSettle();
       expect(find.text('Log out?'), findsOneWidget);

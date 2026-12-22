@@ -1,4 +1,5 @@
 import '../errors/app_failure.dart';
+import '../errors/domain_exception.dart';
 import '../logging/app_logger.dart';
 
 /// Runs a local database operation, turning unexpected errors into a
@@ -8,6 +9,8 @@ Future<T> guardStorage<T>(AppLogger logger, String operation, Future<T> Function
   try {
     return await body();
   } on AppFailure {
+    rethrow;
+  } on DomainException {
     rethrow;
   } catch (e, st) {
     logger.error('Storage error: $operation', e, st);

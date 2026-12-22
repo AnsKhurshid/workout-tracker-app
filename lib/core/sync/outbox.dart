@@ -82,12 +82,17 @@ class Outbox {
     return Duration(seconds: seconds.clamp(5, 600));
   }
 
-  /// Number of entries waiting for [userId] (pending or failed).
-  Stream<int> watchCount(String userId) {
-    final count = _db.syncOutbox.id.count();
-    final query = _db.selectOnly(_db.syncOutbox)
+  /// Number of entries waiting for [userId] (pending or failed), optionally
+  /// only those of [table].
+  Stream<int> watchCount(String userId, {String? table}) {
+    final o = _db.syncOutbox;
+    final count = o.id.count();
+    final query = _db.selectOnly(o)
       ..addColumns([count])
-      ..where(_db.syncOutbox.userId.equals(userId));
+      ..where(
+        o.userId.equals(userId) &
+            (table == null ? const Constant(true) : o.entityTable.equals(table)),
+      );
     return query.map((row) => row.read(count) ?? 0).watchSingle();
   }
 }

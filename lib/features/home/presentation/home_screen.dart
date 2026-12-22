@@ -10,9 +10,10 @@ import '../../../routing/routes.dart';
 import '../../authentication/presentation/auth_providers.dart';
 import '../../profile/presentation/profile_providers.dart';
 import '../../workout_plans/presentation/plan_providers.dart';
+import '../../workouts/presentation/start_workout.dart';
 
-/// Dashboard. Workout logging arrives in Phase 4 and statistics in Phase 5, so
-/// those sections show honest empty states instead of sample numbers.
+/// Dashboard. Statistics and recent activity arrive in Phase 5, so those
+/// sections show honest empty states instead of sample numbers.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -38,11 +39,10 @@ class HomeScreen extends ConsumerWidget {
                     style: context.text.bodyMedium,
                   ),
                   AppSpacing.gapMd,
-                  const FilledButton(onPressed: null, child: Text('Start empty workout')),
-                  AppSpacing.gapXs,
-                  Text(
-                    'Workout logging is coming in an upcoming update.',
-                    style: context.text.bodySmall,
+                  FilledButton.icon(
+                    onPressed: () => startWorkoutFlow(context, ref),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Start empty workout'),
                   ),
                 ],
               ),
@@ -77,7 +77,8 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-/// Points to the user's plans. Starting a workout from a plan is Phase 4.
+/// Points to the user's plans. Choosing today's plan is Phase 5 (open
+/// question 2).
 class _TodayCard extends ConsumerWidget {
   const _TodayCard();
 
@@ -93,8 +94,8 @@ class _TodayCard extends ConsumerWidget {
         title: 'No workouts yet',
         message: active == 0
             ? 'Create your first workout plan to get started.'
-            : 'You have $active active plan${active == 1 ? '' : 's'}. Starting a workout '
-                  'from a plan is coming in an upcoming update.',
+            : 'You have $active active plan${active == 1 ? '' : 's'}. Open one and tap '
+                  'Start workout.',
         action: OutlinedButton.icon(
           onPressed: () => context.go(Routes.workouts),
           icon: const Icon(Icons.fitness_center_rounded),

@@ -5,12 +5,15 @@ import 'package:gym_tracker/core/services/id_generator.dart';
 import 'package:gym_tracker/core/sync/outbox.dart';
 import 'package:gym_tracker/features/exercises/data/drift_exercise_repository.dart';
 import 'package:gym_tracker/features/workout_plans/data/drift_plan_repository.dart';
+import 'package:gym_tracker/features/workouts/data/drift_workout_repository.dart';
 
 import 'test_database.dart';
 
 /// An in-memory database with the Phase 3 repositories wired to a fixed clock.
 class RepoHarness {
-  RepoHarness() : db = newTestDatabase(), clock = FixedClock(DateTime.utc(2026, 12, 22, 9)) {
+  RepoHarness({AppDatabase? database, FixedClock? fixedClock})
+    : db = database ?? newTestDatabase(),
+      clock = fixedClock ?? FixedClock(DateTime.utc(2026, 12, 22, 9)) {
     final logger = AppLogger(minLevel: LogLevel.error);
     outbox = Outbox(db, clock);
     exercises = DriftExerciseRepository(
@@ -27,6 +30,13 @@ class RepoHarness {
       ids: const IdGenerator(),
       logger: logger,
     );
+    workouts = DriftWorkoutRepository(
+      db: db,
+      outbox: outbox,
+      clock: clock,
+      ids: const IdGenerator(),
+      logger: logger,
+    );
   }
 
   final AppDatabase db;
@@ -34,6 +44,7 @@ class RepoHarness {
   late final Outbox outbox;
   late final DriftExerciseRepository exercises;
   late final DriftPlanRepository plans;
+  late final DriftWorkoutRepository workouts;
 
   /// Outbox entries as `table:recordId`.
   Future<Set<String>> queued() async => {

@@ -310,9 +310,11 @@ partially pushed batch is always consistent and simply resumes on retry.
 ## 7. Local SQLite schema (Drift)
 
 Schema version 1 (Phase 2) contains `profiles` (mirror) plus the local-only
-`app_settings`, `sync_outbox` and `sync_cursors`. Later phases add the other
-seven mirrored tables as new schema versions, with the same column names as
-Postgres. Snapshot: `drift_schemas/drift_schema_v1.json`.
+`app_settings`, `sync_outbox` and `sync_cursors`. Version 2 (Phase 3) adds
+`exercises`, `workout_plans`, `plan_exercises` and `plan_exercise_sets`.
+Version 3 (Phase 4) adds `workouts`, `workout_exercises` and `workout_sets`.
+All mirrored tables use the same column names as Postgres. Snapshots:
+`drift_schemas/drift_schema_v1.json` to `drift_schema_v3.json`.
 
 | Difference | Reason |
 |---|---|

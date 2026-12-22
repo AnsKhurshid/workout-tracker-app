@@ -6,6 +6,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/action_result.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../routing/routes.dart';
+import '../../../workouts/presentation/start_workout.dart';
 import '../../domain/plan_validators.dart';
 import '../../domain/workout_plan.dart';
 import '../plan_providers.dart';
@@ -124,7 +125,7 @@ Future<void> createPlanFlow(BuildContext context, WidgetRef ref) async {
 }
 
 /// The actions every plan offers, in the list and on its own screen.
-enum PlanMenuAction { editDetails, duplicate, toggleActive, delete }
+enum PlanMenuAction { start, editDetails, duplicate, toggleActive, delete }
 
 /// Popup menu with [PlanMenuAction]s. [onDeleted] runs after a delete
 /// (e.g. to leave the plan's screen).
@@ -137,6 +138,8 @@ class PlanMenuButton extends ConsumerWidget {
   Future<void> _handle(BuildContext context, WidgetRef ref, PlanMenuAction action) async {
     final actions = ref.read(planActionsProvider);
     switch (action) {
+      case PlanMenuAction.start:
+        await startWorkoutFlow(context, ref, planId: plan.id);
       case PlanMenuAction.editDetails:
         final input = await showPlanDetailsDialog(
           context,
@@ -200,6 +203,11 @@ class PlanMenuButton extends ConsumerWidget {
       tooltip: 'Plan options',
       onSelected: (action) => _handle(context, ref, action),
       itemBuilder: (_) => [
+        if (plan.exerciseCount > 0)
+          const PopupMenuItem(
+            value: PlanMenuAction.start,
+            child: ListTile(leading: Icon(Icons.play_arrow_rounded), title: Text('Start workout')),
+          ),
         const PopupMenuItem(
           value: PlanMenuAction.editDetails,
           child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Edit name')),

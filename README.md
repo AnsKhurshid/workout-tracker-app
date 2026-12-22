@@ -4,11 +4,11 @@ A simple, modern, offline-first gym workout tracker built with Flutter and
 Supabase. Create workout plans, log sets, reps and weights on a fast active
 workout screen, see what you lifted last time, and track progress over time.
 
-> **Status: Phase 3 (exercise library and workout plans) complete, awaiting approval.**
+> **Status: Phase 4 (logging workouts) complete, awaiting approval.**
 > Accounts, profile and settings work against Supabase (verified on an
-> Android phone). The exercise library and workout plans work fully offline on
-> the device. Logging workouts (Phase 4), history and progress (Phase 5) and
-> cloud sync for plans (Phase 6) are not built yet; their screens say so. See
+> Android phone). The exercise library, workout plans and logging workouts
+> work fully offline on the device. History and progress (Phase 5) and cloud
+> sync for plans and workouts (Phase 6) are not built yet; their screens say so. See
 > [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
 ## What works today
@@ -24,7 +24,9 @@ workout screen, see what you lifted last time, and track progress over time.
 | Workout plans: create, rename, duplicate, activate/deactivate, delete | Implemented. Works offline; changes are queued for upload (Phase 6) |
 | Plan editor: add/remove/reorder exercises, sets (warm-up/working, reps, weight), rest, notes | Implemented |
 | Home dashboard | Greeting and honest empty states. Shows how many active plans you have; no fake statistics |
-| Starting/logging workouts, history, Progress tab | Not built yet (Phases 4 and 5); screens say so |
+| Start a workout from a plan or Quick start; log sets; previous performance; add/skip/reorder exercises; notes | Implemented. Saved on every change and restored after the app is closed; queued for upload (Phase 6) |
+| Rest timer with optional notification; finish summary; discard | Implemented. Notification needs permission; toggle in Profile |
+| History, Progress tab | Not built yet (Phase 5); screens say so |
 
 ## Documentation
 
@@ -101,9 +103,12 @@ Phase 3 migration.)
 * Supabase's built-in email service only sends to project team members and is
   rate-limited; configure SMTP to test sign-up with other addresses.
 * The full background sync engine arrives in Phase 6. Until then, only the
-  profile uploads its own changes. Plans and custom exercises are saved on
-  the device and queued for upload, but do not reach Supabase yet.
-* Starting and logging workouts arrives in Phase 4.
+  profile uploads its own changes. Plans, custom exercises and workouts are
+  saved on the device and queued for upload, but do not reach Supabase yet.
+* Workout history and progress charts arrive in Phase 5. Finished workouts
+  are already stored and used for "Last time".
+* On some Android phones the rest notification can arrive a few seconds late
+  if the app is not allowed to use exact alarms.
 
 ## Project structure
 

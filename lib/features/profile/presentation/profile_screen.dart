@@ -6,6 +6,7 @@ import '../../../core/errors/error_mapper.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/theme_extensions.dart';
+import '../../../core/utils/duration_format.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_buttons.dart';
 import '../../../core/widgets/confirm_dialog.dart';
@@ -16,6 +17,7 @@ import '../../../models/user_profile.dart';
 import '../../../models/weight_unit.dart';
 import '../../authentication/presentation/auth_providers.dart';
 import '../../authentication/presentation/controllers/auth_form_controllers.dart';
+import '../../workouts/presentation/workout_providers.dart';
 import 'profile_providers.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -44,6 +46,8 @@ class ProfileScreen extends ConsumerWidget {
                     _ProfileHeader(profile: data, email: user?.email ?? ''),
                     AppSpacing.gapLg,
                     _PreferencesSection(profile: data),
+                    AppSpacing.gapMd,
+                    _WorkoutSettingsSection(profile: data),
                     AppSpacing.gapMd,
                     const _AccountSection(),
                     AppSpacing.gapXl,
@@ -102,9 +106,11 @@ class _ProfileHeader extends ConsumerWidget {
                   children: [
                     Icon(Icons.cloud_upload_outlined, size: 14, color: context.tokens.warning),
                     AppSpacing.gapXxs,
-                    Text(
-                      'Saved on this device, waiting to sync',
-                      style: context.text.labelSmall?.copyWith(color: context.tokens.warning),
+                    Flexible(
+                      child: Text(
+                        'Saved on this device, waiting to sync',
+                        style: context.text.labelSmall?.copyWith(color: context.tokens.warning),
+                      ),
                     ),
                   ],
                 ),
@@ -232,6 +238,73 @@ class _PreferencesSection extends ConsumerWidget {
                 }
               }
             },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkoutSettingsSection extends ConsumerWidget {
+  const _WorkoutSettingsSection({required this.profile});
+
+  final UserProfile profile;
+
+  static const _restOptions = [0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifications = ref.watch(restNotificationsEnabledProvider).value ?? true;
+    final rest = profile.defaultRestSeconds;
+    final options = {..._restOptions, rest}.toList()..sort();
+
+    Future<void> report(Future<String?> action) async {
+      final error = await action;
+      if (context.mounted && error != null) showAppSnackBar(context, error, isError: true);
+    }
+
+    return SectionCard(
+      title: 'Workouts',
+      icon: Icons.timer_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: _SettingLabel(
+                  title: 'Default rest time',
+                  subtitle: 'Used when you add an exercise to a plan or workout.',
+                ),
+              ),
+              DropdownButton<int>(
+                value: rest,
+                onChanged: (v) {
+                  if (v != null) report(ref.read(profileActionsProvider).setDefaultRestSeconds(v));
+                },
+                items: [
+                  for (final s in options) DropdownMenuItem(value: s, child: Text(formatRest(s))),
+                ],
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Start rest timer automatically'),
+            subtitle: const Text('When you tick a set.'),
+            value: profile.autoStartRestTimer,
+            onChanged: (v) =>
+                report(ref.read(profileActionsProvider).setAutoStartRestTimer(enabled: v)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Rest timer notifications'),
+            subtitle: const Text(
+              'Alert when rest is over, even with the phone locked. This device only.',
+            ),
+            value: notifications,
+            onChanged: (v) =>
+                ref.read(restTimerProvider.notifier).setNotificationsEnabled(enabled: v),
           ),
         ],
       ),
