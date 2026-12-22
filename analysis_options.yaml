@@ -6,6 +6,7 @@ formatter:
 analyzer:
   exclude:
     - "**/*.g.dart"
+    - test/core/database/generated_migrations/**
     - build/**
     - android/**
     - ios/**

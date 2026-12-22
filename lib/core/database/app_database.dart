@@ -1,14 +1,27 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../../models/exercise_enums.dart';
 import '../constants/app_constants.dart';
+import 'seed/system_exercises.dart';
 import 'tables.dart';
 
 part 'app_database.g.dart';
 
 /// The on-device SQLite database: the source of truth for everything the
 /// user does (see ARCHITECTURE.md §6).
-@DriftDatabase(tables: [Profiles, AppSettings, SyncOutbox, SyncCursors])
+@DriftDatabase(
+  tables: [
+    Profiles,
+    AppSettings,
+    SyncOutbox,
+    SyncCursors,
+    Exercises,
+    WorkoutPlans,
+    PlanExercises,
+    PlanExerciseSets,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
@@ -23,21 +36,63 @@ class AppDatabase extends _$AppDatabase {
   );
 
   /// Bump when the schema changes and add a step in [migration].
+  ///
+  /// * 1: Phase 2 (profiles, settings, sync bookkeeping).
+  /// * 2: Phase 3 (exercises and workout plans).
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      // Add one step per version, e.g.
-      //   if (from < 2) { await m.createTable(exercises); }
-      // Run `dart run drift_dev make-migrations` after changing the schema.
+      // One step per version. Run `dart run drift_dev schema dump` after a
+      // schema change and keep the old dumps in drift_schemas/.
+      if (from < 2) {
+        await m.createTable(exercises);
+        await m.createTable(workoutPlans);
+        await m.createTable(planExercises);
+        await m.createTable(planExerciseSets);
+        await m.createIndex(planExercisesPlanIdx);
+        await m.createIndex(planExerciseSetsParentIdx);
+      }
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
+      await seedSystemExercises();
     },
   );
+
+  /// Makes sure the built-in exercise library is on the device. Inserts
+  /// missing rows and refreshes rows older than [SystemExercises.updatedAt];
+  /// a newer copy (received from the server) is left alone. Idempotent.
+  Future<void> seedSystemExercises() async {
+    final version = SystemExercises.updatedAt;
+    await batch((b) {
+      for (final e in SystemExercises.all) {
+        final row = ExercisesCompanion.insert(
+          id: e.id,
+          name: e.name,
+          category: e.category.dbValue,
+          primaryMuscleGroup: Value(e.primaryMuscle?.dbValue),
+          secondaryMuscleGroups: Value(MuscleGroup.encodeList(e.secondaryMuscles)),
+          equipment: Value(e.equipment.dbValue),
+          usesExternalWeight: Value(e.usesExternalWeight),
+          createdAt: version,
+          updatedAt: version,
+        );
+        b.insert(
+          exercises,
+          row,
+          onConflict: DoUpdate(
+            (_) => row,
+            where: ($ExercisesTable old) =>
+                old.ownerId.isNull() & old.updatedAt.isSmallerThanValue(version),
+          ),
+        );
+      }
+    });
+  }
 
   /// Forces the database to open (and migrate) now, so failures surface during
   /// app startup instead of on the first screen that reads data.

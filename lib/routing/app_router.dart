@@ -13,10 +13,15 @@ import '../features/authentication/presentation/screens/login_screen.dart';
 import '../features/authentication/presentation/screens/register_screen.dart';
 import '../features/authentication/presentation/screens/reset_password_screen.dart';
 import '../features/authentication/presentation/screens/welcome_screen.dart';
+import '../features/exercises/presentation/screens/exercise_detail_screen.dart';
+import '../features/exercises/presentation/screens/exercise_form_screen.dart';
+import '../features/exercises/presentation/screens/exercise_library_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/progress/presentation/progress_screen.dart';
-import '../features/workout_plans/presentation/workouts_screen.dart';
+import '../features/workout_plans/presentation/screens/plan_detail_screen.dart';
+import '../features/workout_plans/presentation/screens/plan_exercise_screen.dart';
+import '../features/workout_plans/presentation/screens/workouts_screen.dart';
 import 'auth_redirect.dart';
 import 'routes.dart';
 import 'scaffold_with_nav_bar.dart';
@@ -75,7 +80,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: Routes.workouts, builder: (_, _) => const WorkoutsScreen())],
+            routes: [
+              GoRoute(
+                path: Routes.workouts,
+                builder: (_, _) => const WorkoutsScreen(),
+                routes: _workoutRoutes,
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: Routes.progress, builder: (_, _) => const ProgressScreen())],
@@ -94,6 +105,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+/// Plans and the exercise library, nested under `/workouts` so the
+/// Workouts tab keeps its own back stack.
+final _workoutRoutes = <RouteBase>[
+  GoRoute(
+    path: 'exercises',
+    builder: (_, _) => const ExerciseLibraryScreen(),
+    routes: [
+      GoRoute(
+        path: 'new',
+        builder: (_, state) => ExerciseFormScreen(initialName: state.uri.queryParameters['name']),
+      ),
+      GoRoute(
+        path: ':exerciseId',
+        builder: (_, state) =>
+            ExerciseDetailScreen(exerciseId: state.pathParameters['exerciseId']!),
+        routes: [
+          GoRoute(
+            path: 'edit',
+            builder: (_, state) =>
+                ExerciseFormScreen(exerciseId: state.pathParameters['exerciseId']),
+          ),
+        ],
+      ),
+    ],
+  ),
+  GoRoute(
+    path: 'plans/:planId',
+    builder: (_, state) => PlanDetailScreen(planId: state.pathParameters['planId']!),
+    routes: [
+      GoRoute(path: 'add-exercise', builder: (_, _) => const ExerciseLibraryScreen(pickMode: true)),
+      GoRoute(
+        path: 'exercises/:planExerciseId',
+        builder: (_, state) => PlanExerciseScreen(
+          planId: state.pathParameters['planId']!,
+          planExerciseId: state.pathParameters['planExerciseId']!,
+        ),
+      ),
+    ],
+  ),
+];
 
 class _NotFoundScreen extends StatelessWidget {
   const _NotFoundScreen({required this.location});
