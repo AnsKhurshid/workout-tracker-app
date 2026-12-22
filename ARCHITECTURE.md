@@ -116,7 +116,9 @@ lib/
     config/env_config.dart        # build-time config + validation
     constants/app_constants.dart  # limits, deep link, names
     database/
-      tables.dart                 # Drift tables (profiles, app_settings, sync_outbox, sync_cursors)
+      tables.dart                 # Drift tables (v2: + exercises, workout_plans, plan_exercises, plan_exercise_sets)
+      seed/system_exercises.dart  # built-in library, seeded on the device
+      watch_query.dart            # multi-table reactive queries
       app_database.dart(.g.dart)  # database, migrations, open()
     errors/
       app_failure.dart            # sealed failure types with user/debug messages
@@ -139,7 +141,8 @@ lib/
     authentication/ {domain, data, presentation/{controllers, screens, widgets}}
     profile/        {domain, data, presentation}
     home/           presentation/   # empty-state dashboard
-    workout_plans/  presentation/   # placeholder (Phase 3)
+    exercises/      {domain, data, presentation/{screens, widgets}}   # library (Phase 3)
+    workout_plans/  {domain, data, presentation/{screens, widgets}}   # plans (Phase 3)
     progress/       presentation/   # placeholder (Phase 5)
   routing/
     routes.dart  auth_redirect.dart  app_router.dart  scaffold_with_nav_bar.dart
@@ -407,13 +410,13 @@ Routes marked ✓ exist after Phase 2. The rest are planned.
   /syncing                                 (first pull after sign-in, Phase 6)
 ✓ StatefulShellRoute.indexedStack (bottom nav, each tab keeps its own stack)
 ✓ /home
-✓ /workouts                                (placeholder until Phase 3)
-      /workouts/plans/new
-      /workouts/plans/:planId              (view/edit, reorder exercises)
-      /workouts/plans/:planId/exercises/:planExerciseId
-      /workouts/exercises                  (library: search + filter)
-      /workouts/exercises/new
-      /workouts/exercises/:exerciseId
+✓ /workouts                                (plans list; new plan is a dialog)
+✓     /workouts/plans/:planId              (view/edit, reorder exercises)
+✓     /workouts/plans/:planId/add-exercise (library in picker mode)
+✓     /workouts/plans/:planId/exercises/:planExerciseId   (sets, rest, notes)
+✓     /workouts/exercises                  (library: search + filter)
+✓     /workouts/exercises/new
+✓     /workouts/exercises/:exerciseId      (+ /edit for custom exercises)
       /workouts/history
       /workouts/history/:workoutId         (view/edit past workout)
 ✓ /progress                                (placeholder until Phase 5)
@@ -577,3 +580,14 @@ See the list at the end of [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md#open-questi
 | Drift stores `DateTime` as ISO-8601 text (not integer milliseconds). | Drift's integer mode keeps only whole seconds. Text keeps milliseconds and stays sortable. |
 | App id / bundle id `com.anskhurshid.gymtracker` (was `gym_tracker` / `gymTracker`). | URL schemes cannot contain underscores. Using one identifier everywhere keeps the deep link consistent. |
 | Theme preference is per device, weight unit is per account. | Theme is needed before sign-in (welcome screen). Weight unit is part of the synced profile. |
+
+## 18. Phase 3 changes to the design
+
+| Change | Reason |
+|---|---|
+| `exercises.category` (required, enum `exercise_category`) is separate from `primary_muscle_group` (optional, finer enum `muscle_group`). | Open question 1 was answered: keep both fields, with primary muscle optional. A finer muscle list makes the two fields carry different information. |
+| System exercises are bundled in the app (`core/database/seed/system_exercises.dart`) and seeded into SQLite on every start (insert missing, refresh older rows). | The library must work offline on first launch, before any sync. A newer server copy is never overwritten. |
+| Deleting a custom exercise also soft-deletes the plan entries that use it, after a confirmation that names the count. | No plan points at a deleted exercise; history (Phase 4) keeps its own snapshots. |
+| Plan exercises' sets are edited as a whole and saved with one "Save" (diffed per set). | One transaction per save, clear unsaved-changes handling, fewer outbox writes than saving every keystroke. |
+| App limit of 20 sets per exercise in a plan. | Not a database rule; keeps the editor usable. |
+| Phase 3 writes only to the local database and the outbox. | The sync engine (Phase 6) uploads plans and custom exercises. The profile still uploads itself as in Phase 2. |

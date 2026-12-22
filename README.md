@@ -4,24 +4,27 @@ A simple, modern, offline-first gym workout tracker built with Flutter and
 Supabase. Create workout plans, log sets, reps and weights on a fast active
 workout screen, see what you lifted last time, and track progress over time.
 
-> **Status: Phase 2 (foundation and authentication) complete, awaiting approval.**
-> The app launches, has the full design system, four-tab navigation, account
-> registration, login, password reset, logout and a profile with KG/LBS and
-> theme settings. Workout features (plans, logging, history, progress) are not
-> built yet; their screens say so. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+> **Status: Phase 3 (exercise library and workout plans) complete, awaiting approval.**
+> Accounts, profile and settings work against Supabase (verified on an
+> Android phone). The exercise library and workout plans work fully offline on
+> the device. Logging workouts (Phase 4), history and progress (Phase 5) and
+> cloud sync for plans (Phase 6) are not built yet; their screens say so. See
+> [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
 
 ## What works today
 
 | Area | Status |
 |---|---|
-| Welcome, registration, login, forgot/reset password, logout | Implemented. Tested with a fake backend; **not yet verified against a real Supabase project** |
-| Email confirmation flow and auth deep link (Android + iOS) | Implemented. Needs a device test against a real project |
+| Welcome, registration, login, logout | Implemented. Verified on an Android phone against a real Supabase project |
+| Forgot/reset password | Implemented. Not verified on a device yet (Supabase email sending not set up) |
 | Route protection (signed out / signed in / password recovery / session expired) | Implemented and tested |
 | Profile: display name, email, KG/LBS, theme | Implemented. Saved on the device and uploaded to Supabase when reachable |
 | Dark and light themes (dark by default) | Implemented |
-| Local SQLite database (Drift) with sync outbox | Implemented (profile and settings only so far) |
-| Home dashboard | Layout and empty states only. No workout data exists yet, so no statistics are shown |
-| Workouts, Progress tabs | Placeholders describing what's coming |
+| Exercise library: 58 built-in exercises, search, category filter, custom exercises | Implemented. Works offline; custom exercises are queued for upload (Phase 6) |
+| Workout plans: create, rename, duplicate, activate/deactivate, delete | Implemented. Works offline; changes are queued for upload (Phase 6) |
+| Plan editor: add/remove/reorder exercises, sets (warm-up/working, reps, weight), rest, notes | Implemented |
+| Home dashboard | Greeting and honest empty states. Shows how many active plans you have; no fake statistics |
+| Starting/logging workouts, history, Progress tab | Not built yet (Phases 4 and 5); screens say so |
 
 ## Documentation
 
@@ -85,18 +88,22 @@ psql -d scratch -v ON_ERROR_STOP=1 \
   -f supabase/migrations/20261102000100_core_schema.sql \
   -f supabase/migrations/20261102000200_row_level_security.sql \
   -f supabase/migrations/20261102000300_seed_system_exercises.sql
-psql -d scratch -f supabase/tests/phase1_schema_smoke.sql
+psql -d scratch -v ON_ERROR_STOP=1 -v step=pre -f supabase/tests/phase3_exercise_category_smoke.sql
+psql -d scratch -v ON_ERROR_STOP=1 -f supabase/migrations/20261222000100_exercise_category_and_muscles.sql
+psql -d scratch -v ON_ERROR_STOP=1 -v step=post -f supabase/tests/phase3_exercise_category_smoke.sql
 ```
+
+(`phase1_schema_smoke.sql` targets the Phase 1 schema, so run it before the
+Phase 3 migration.)
 
 ## Known limitations
 
-* Auth and profile upload have not yet been run against a real Supabase
-  project.
-* Builds have not been run on a physical device or emulator yet.
 * Supabase's built-in email service only sends to project team members and is
   rate-limited; configure SMTP to test sign-up with other addresses.
 * The full background sync engine arrives in Phase 6. Until then, only the
-  profile uploads its own changes.
+  profile uploads its own changes. Plans and custom exercises are saved on
+  the device and queued for upload, but do not reach Supabase yet.
+* Starting and logging workouts arrives in Phase 4.
 
 ## Project structure
 

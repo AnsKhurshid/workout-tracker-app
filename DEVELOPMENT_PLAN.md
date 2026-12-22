@@ -81,21 +81,33 @@ Full report: [docs/phase-reports/PHASE_2_REPORT.md](docs/phase-reports/PHASE_2_R
 against a real Supabase project (no credentials were available), and builds
 on a real Android or iOS device (no SDKs in the build environment).
 
-## Phase 3 — Workout management ⬜
+## Phase 3 — Workout management ✅
 
-1. Exercise library: list with search and muscle-group filter, details,
-   create/edit/delete custom exercises (system ones read-only), duplicate-name
-   warning.
-2. Workout plans: list (active and inactive), create, edit, delete (soft,
-   confirmed), duplicate (deep copy with new IDs), activate/deactivate.
-3. Plan editor: add/remove exercises from the library, drag to reorder, per
-   exercise: set template (quick "N × reps @ weight" plus per-set edit, warm-up
-   or working), rest duration, notes.
-4. Tests: plan CRUD, duplication independence (editing a copy never changes the
-   original), exercise assignment, reordering, system-exercise protection,
-   validation.
+Delivered (see [docs/phase-reports/PHASE_3_REPORT.md](docs/phase-reports/PHASE_3_REPORT.md)):
 
-**Exit criteria:** plans fully manageable offline; every change queued in the outbox.
+1. Category vs muscle group (open question 1, decided): new Supabase migration
+   making `category` required and `primary_muscle_group` optional, with a
+   finer muscle list. Smoke test in `supabase/tests/`.
+2. Drift database v2: `exercises`, `workout_plans`, `plan_exercises`,
+   `plan_exercise_sets`. The 58 system exercises are bundled and seeded on the
+   device, so the library works offline from the first launch.
+3. Exercise library: search (name, muscles, equipment), category filter and
+   "My exercises", details, create/edit/delete custom exercises (system ones
+   read-only), duplicate-name warning. Deleting a custom exercise also
+   removes it from plans, after a confirmation that says how many.
+4. Workout plans: list (active first, inactive section), create, rename,
+   delete (soft, confirmed), duplicate (deep copy with new IDs),
+   activate/deactivate.
+5. Plan editor: add exercises from the library, remove, drag to reorder; per
+   exercise: set template (warm-up or working, reps, weight in the user's
+   unit), Quick fill "N × reps @ weight", rest time, notes.
+6. Every change is written locally with its outbox entry in one transaction.
+7. Tests: 123 passing, including plan CRUD, duplication independence,
+   exercise assignment, reordering, system-exercise protection, validation,
+   the v1 → v2 database migration and screen flows.
+
+**Exit criteria met:** plans are fully manageable offline and every change is
+queued in the outbox. Uploading the queue is Phase 6 (sync engine).
 
 ## Phase 4 — Workout execution ⬜
 
@@ -167,10 +179,9 @@ on a real Android or iOS device (no SDKs in the build environment).
 These affect behaviour or architecture. Each has a recommendation that will be
 used unless you decide otherwise.
 
-1. **Category vs primary muscle group.** The spec lists both, and the default
-   categories (Chest, Back, …, Cardio, Other) are muscle groups. *Recommendation:*
-   treat them as one field (`primary_muscle_group`), used for filtering, with
-   optional secondary muscle groups.
+1. **Category vs primary muscle group.** *Decided:* keep them as separate
+   fields. Category is required; primary muscle group is optional. Done in
+   Phase 3.
 2. **"Today's workout" on Home.** v1 has no plan scheduling. *Recommendation:*
    suggest the active plan done least recently ("Up next"), clearly labelled as
    a suggestion; no scheduling table in v1.
