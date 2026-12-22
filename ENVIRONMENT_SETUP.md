@@ -35,8 +35,10 @@ dart run build_runner build
    * Or paste each file into **SQL Editor** and run it, in order
      (`…000100_core_schema`, `…000200_row_level_security`,
      `…000300_seed_system_exercises`, then Phase 3's
-     `20261222000100_exercise_category_and_muscles`).
-   * Check: **Table Editor** shows 8 tables, and `exercises` has 58 rows.
+     `20261222000100_exercise_category_and_muscles`, then
+     `20261222000200_plan_days`).
+   * Check: **Table Editor** shows 9 tables (including `plan_days`), and
+     `exercises` has 58 rows.
    * The `profiles` row for each user is created automatically by the
      `on_auth_user_created` trigger, using the display name entered at sign-up.
 3. **Authentication → URL Configuration**

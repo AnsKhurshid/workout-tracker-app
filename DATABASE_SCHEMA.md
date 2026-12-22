@@ -27,12 +27,15 @@ auth.users 1───1 profiles
      ├──1───* workout_plans                                │
      │            │ 1                                      │
      │            *                                        │
+     │        plan_days ("Day 1", "Day 2"…, rest days)     │
+     │            │ 1                                      │
+     │            *                                        │
      │        plan_exercises *──────1 exercises ◀──────────┘
      │            │ 1
      │            *
      │        plan_exercise_sets
      │
-     └──1───* workouts ·····(plan_id, nullable)····· workout_plans
+     └──1───* workouts ·····(plan_id, plan_day_id, nullable)····· workout_plans, plan_days
                   │ 1
                   *
               workout_exercises *──────1 exercises
@@ -50,7 +53,8 @@ The spec's required relationships:
 | Requirement | Where |
 |---|---|
 | One user owns many plans | `workout_plans.user_id` |
-| One plan contains many exercises | `plan_exercises.plan_id` |
+| One plan contains many days | `plan_days.plan_id` (ordered by `position`) |
+| One day contains many exercises | `plan_exercises.plan_day_id` (`plan_id` is kept and must match the day's plan) |
 | One exercise appears in many plans | `plan_exercises.exercise_id` (each placement is its own row with its own settings) |
 | One user completes many workouts | `workouts.user_id` |
 | One workout contains many exercises | `workout_exercises.workout_id` |
@@ -156,6 +160,23 @@ mapped to the closest muscle, and the system exercises get curated values.
 
 Unique `(id, user_id)` for child FKs. Index `(user_id, server_updated_at)`.
 
+### 4.3a `plan_days` (added after Phase 4)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `user_id` | uuid | |
+| `plan_id` | uuid, FK `(plan_id, user_id)` → `workout_plans` cascade | |
+| `name` | text 1–100 | "Day 1" by default; a day still called "Day N" is renumbered when days move. |
+| `position` | int ≥ 0 | Order within the plan (shown as Day 1, Day 2…). Not tied to weekdays. |
+| `is_rest_day` | bool default false | A rest day holds no exercises and cannot be started (enforced in the app). |
+| `notes` | text ≤ 2000, nullable | |
+| sync columns | | |
+
+Unique `(id, user_id)` and `(id, plan_id, user_id)`. Indexes: `(plan_id, position)`,
+`(user_id, server_updated_at)`. Migration `20261222000200_plan_days.sql` moved
+existing plan exercises into a new "Day 1" of their plan.
+
 ### 4.4 `plan_exercises`
 
 | Column | Type | Notes |
@@ -163,13 +184,14 @@ Unique `(id, user_id)` for child FKs. Index `(user_id, server_updated_at)`.
 | `id` | uuid PK | |
 | `user_id` | uuid | |
 | `plan_id` | uuid, FK `(plan_id, user_id)` → `workout_plans` cascade | |
+| `plan_day_id` | uuid, FK `(plan_day_id, plan_id, user_id)` → `plan_days` cascade | The day it belongs to; must be a day of the same plan. |
 | `exercise_id` | uuid → `exercises` **restrict** | Must be system or own custom (RLS). |
-| `position` | int ≥ 0 | Order within the plan. |
+| `position` | int ≥ 0 | Order within the day. |
 | `rest_seconds` | int 0–3600, default 90 | Rest duration for this exercise in this plan. |
 | `notes` | text ≤ 2000, nullable | Exercise-specific instructions for this plan. |
 | sync columns | | |
 
-Indexes: `(plan_id, position)`, `(exercise_id)`, `(user_id, server_updated_at)`.
+Indexes: `(plan_id, position)`, `(plan_day_id, position)`, `(exercise_id)`, `(user_id, server_updated_at)`.
 
 ### 4.5 `plan_exercise_sets`
 
@@ -194,7 +216,8 @@ Indexes: `(plan_id, position)`, `(exercise_id)`, `(user_id, server_updated_at)`.
 | `id` | uuid PK | |
 | `user_id` | uuid | |
 | `plan_id` | uuid, nullable, FK `(plan_id, user_id)` → `workout_plans` **set null (plan_id)** | Provenance only. Null for quick-start workouts. |
-| `name` | text 1–100 | Copied from the plan name at start; editable. Shown as "plan used" in history. |
+| `plan_day_id` | uuid, nullable, FK `(plan_day_id, user_id)` → `plan_days` **set null (plan_day_id)** | The day it was started from. Provenance only. |
+| `name` | text 1–100 | "Plan · Day name" at start; editable. Shown as "plan used" in history. |
 | `status` | `workout_status` default `in_progress` | |
 | `started_at` | timestamptz | |
 | `ended_at` | timestamptz, nullable | Required iff status ≠ `in_progress`; ≥ `started_at`. |
@@ -313,8 +336,10 @@ Schema version 1 (Phase 2) contains `profiles` (mirror) plus the local-only
 `app_settings`, `sync_outbox` and `sync_cursors`. Version 2 (Phase 3) adds
 `exercises`, `workout_plans`, `plan_exercises` and `plan_exercise_sets`.
 Version 3 (Phase 4) adds `workouts`, `workout_exercises` and `workout_sets`.
+Version 4 adds `plan_days`, `plan_exercises.plan_day_id` and
+`workouts.plan_day_id`; existing plan exercises move into a new "Day 1".
 All mirrored tables use the same column names as Postgres. Snapshots:
-`drift_schemas/drift_schema_v1.json` to `drift_schema_v3.json`.
+`drift_schemas/drift_schema_v1.json` to `drift_schema_v4.json`.
 
 | Difference | Reason |
 |---|---|

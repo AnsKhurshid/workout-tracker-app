@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:gym_tracker/core/database/app_database.dart';
 import 'package:gym_tracker/core/logging/app_logger.dart';
 import 'package:gym_tracker/core/services/clock.dart';
@@ -50,6 +51,16 @@ class RepoHarness {
   Future<Set<String>> queued() async => {
     for (final e in await db.select(db.syncOutbox).get()) '${e.entityTable}:${e.recordId}',
   };
+
+  /// The first live day of [planId] (every new plan has "Day 1").
+  Future<String> day(String planId, [int index = 0]) async {
+    final days =
+        await (db.select(db.planDays)
+              ..where((d) => d.planId.equals(planId) & d.deletedAt.isNull())
+              ..orderBy([(d) => OrderingTerm.asc(d.position)]))
+            .get();
+    return days[index].id;
+  }
 
   Future<void> close() => db.close();
 }

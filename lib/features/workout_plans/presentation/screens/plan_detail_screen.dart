@@ -5,18 +5,18 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/errors/error_mapper.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/theme_extensions.dart';
-import '../../../../core/utils/duration_format.dart';
 import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../../routing/routes.dart';
 import '../../../workouts/presentation/start_workout.dart';
-import '../../domain/plan_formatting.dart';
 import '../../domain/workout_plan.dart';
-import '../plan_display.dart';
 import '../plan_providers.dart';
+import '../widgets/plan_day_menu.dart';
 import '../widgets/plan_dialogs.dart';
 
-/// One plan: its exercises in order, with add, remove and drag-to-reorder.
+/// One plan: its days in order (Day 1, Day 2...), each with its exercises.
+/// Days can be added, reordered by drag, edited, duplicated, deleted, marked
+/// as rest days, and started.
 class PlanDetailScreen extends ConsumerStatefulWidget {
   const PlanDetailScreen({super.key, required this.planId});
 
@@ -28,28 +28,18 @@ class PlanDetailScreen extends ConsumerStatefulWidget {
 
 class _PlanDetailScreenState extends ConsumerState<PlanDetailScreen> {
   /// Order shown right after a drag, until the database reports it back.
-  List<PlanExerciseItem>? _optimistic;
+  List<PlanDay>? _optimistic;
   bool _deleted = false;
 
-  Future<void> _addExercise() async {
-    final exerciseId = await context.push<String>(Routes.planAddExercise(widget.planId));
-    if (exerciseId == null || !mounted) return;
-    final result = await ref
-        .read(planActionsProvider)
-        .addExercise(widget.planId, exerciseId, restSeconds: ref.read(defaultRestSecondsProvider));
-    if (!mounted) return;
-    if (result.error != null) showAppSnackBar(context, result.error!, isError: true);
-  }
-
   /// [newIndex] is the moved item's final index (`onReorderItem` semantics).
-  Future<void> _reorder(List<PlanExerciseItem> items, int oldIndex, int newIndex) async {
+  Future<void> _reorder(List<PlanDay> days, int oldIndex, int newIndex) async {
     if (oldIndex == newIndex) return;
-    final reordered = [...items];
+    final reordered = [...days];
     final moved = reordered.removeAt(oldIndex);
     reordered.insert(newIndex, moved);
     setState(() => _optimistic = reordered);
-    final result = await ref.read(planActionsProvider).reorder(widget.planId, [
-      for (final i in reordered) i.id,
+    final result = await ref.read(planActionsProvider).reorderDays(widget.planId, [
+      for (final d in reordered) d.id,
     ]);
     if (!mounted) return;
     if (result.error != null) {
@@ -58,36 +48,18 @@ class _PlanDetailScreenState extends ConsumerState<PlanDetailScreen> {
     }
   }
 
-  Future<void> _remove(PlanExerciseItem item) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Remove ${item.exercise.name}?',
-      message:
-          'It will be removed from this plan with its sets. The exercise stays in your library.',
-      confirmLabel: 'Remove',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    final result = await ref.read(planActionsProvider).removeExercise(item.id);
-    if (!mounted) return;
-    showAppSnackBar(
-      context,
-      result.error ?? '${item.exercise.name} removed',
-      isError: result.error != null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final detail = ref.watch(planDetailProvider(widget.planId));
     ref.listen(planDetailProvider(widget.planId), (_, next) {
-      final fresh = next.value?.exercises.map((e) => e.id).toList();
-      final shown = _optimistic?.map((e) => e.id).toList();
+      final fresh = next.value?.days.map((d) => d.id).toList();
+      final shown = _optimistic?.map((d) => d.id).toList();
       if (shown != null && fresh != null && _sameOrder(fresh, shown)) {
         setState(() => _optimistic = null);
       }
     });
-    final plan = detail.value?.plan;
+    final d = detail.value;
+    final plan = d?.plan;
 
     return Scaffold(
       appBar: AppBar(
@@ -103,13 +75,13 @@ class _PlanDetailScreenState extends ConsumerState<PlanDetailScreen> {
             ),
         ],
       ),
-      floatingActionButton: plan == null
+      floatingActionButton: d == null
           ? null
           : FloatingActionButton.extended(
               heroTag: null,
-              onPressed: _addExercise,
+              onPressed: () => addPlanDayFlow(context, ref, d),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add exercise'),
+              label: const Text('Add day'),
             ),
       body: SafeArea(
         child: detail.when(
@@ -131,13 +103,20 @@ class _PlanDetailScreenState extends ConsumerState<PlanDetailScreen> {
                       ),
                     );
             }
-            return _PlanBody(
-              detail: d,
-              items: _optimistic ?? d.exercises,
-              onAdd: _addExercise,
-              onReorder: _reorder,
-              onRemove: _remove,
-            );
+            // Positions follow the shown order, so "Day N" updates at once.
+            final days = [
+              for (final (i, day) in (_optimistic ?? d.days).indexed)
+                PlanDay(
+                  id: day.id,
+                  planId: day.planId,
+                  name: day.name,
+                  position: i,
+                  isRestDay: day.isRestDay,
+                  notes: day.notes,
+                  exercises: day.exercises,
+                ),
+            ];
+            return _PlanBody(detail: d, days: days, onReorder: _reorder);
           },
         ),
       ),
@@ -154,24 +133,16 @@ class _PlanDetailScreenState extends ConsumerState<PlanDetailScreen> {
 }
 
 class _PlanBody extends ConsumerWidget {
-  const _PlanBody({
-    required this.detail,
-    required this.items,
-    required this.onAdd,
-    required this.onReorder,
-    required this.onRemove,
-  });
+  const _PlanBody({required this.detail, required this.days, required this.onReorder});
 
   final PlanDetail detail;
-  final List<PlanExerciseItem> items;
-  final VoidCallback onAdd;
-  final void Function(List<PlanExerciseItem> items, int oldIndex, int newIndex) onReorder;
-  final void Function(PlanExerciseItem item) onRemove;
+  final List<PlanDay> days;
+  final void Function(List<PlanDay> days, int oldIndex, int newIndex) onReorder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unit = ref.watch(displayWeightUnitProvider);
     final plan = detail.plan;
+    final rest = days.where((d) => d.isRestDay).length;
 
     final header = Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -189,37 +160,30 @@ class _PlanBody extends ConsumerWidget {
             Text(plan.description!, style: context.text.bodyLarge),
             AppSpacing.gapSm,
           ],
-          if (items.isNotEmpty) ...[
-            FilledButton.icon(
-              onPressed: () => startWorkoutFlow(context, ref, planId: plan.id),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Start workout'),
-            ),
-            AppSpacing.gapSm,
-          ],
-          if (items.isNotEmpty)
+          if (days.isNotEmpty)
             Text(
-              '${items.length} exercise${items.length == 1 ? '' : 's'} · '
-              'drag the handle to reorder',
+              '${days.length} day${days.length == 1 ? '' : 's'}'
+              '${rest == 0 ? '' : ' ($rest rest)'}'
+              '${days.length > 1 ? ' · drag the handle to reorder' : ''}',
               style: context.text.bodySmall?.copyWith(color: context.tokens.mutedText),
             ),
         ],
       ),
     );
 
-    if (items.isEmpty) {
+    if (days.isEmpty) {
       return ListView(
         padding: AppSpacing.screenPadding,
         children: [
           header,
           EmptyState(
-            icon: Icons.playlist_add_rounded,
-            title: 'No exercises yet',
-            message: 'Add exercises from the library, then set their sets, reps, weight and rest.',
+            icon: Icons.calendar_view_day_outlined,
+            title: 'No days yet',
+            message: 'Add days like "Push", "Pull" and "Legs", then add exercises to each day.',
             action: FilledButton.icon(
-              onPressed: onAdd,
+              onPressed: () => addPlanDayFlow(context, ref, detail),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add exercise'),
+              label: const Text('Add day'),
             ),
           ),
         ],
@@ -230,56 +194,72 @@ class _PlanBody extends ConsumerWidget {
       padding: AppSpacing.screenPadding.copyWith(bottom: 96),
       header: header,
       buildDefaultDragHandles: false,
-      itemCount: items.length,
-      onReorderItem: (oldIndex, newIndex) => onReorder(items, oldIndex, newIndex),
+      itemCount: days.length,
+      onReorderItem: (oldIndex, newIndex) => onReorder(days, oldIndex, newIndex),
       itemBuilder: (context, i) {
-        final item = items[i];
-        return Card(
-          key: ValueKey(item.id),
-          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-          child: ListTile(
-            contentPadding: const EdgeInsets.only(left: AppSpacing.xs, right: AppSpacing.xxs),
-            onTap: () => context.push(Routes.planExercise(plan.id, item.id)),
-            leading: ReorderableDragStartListener(
-              index: i,
-              child: Semantics(
-                label: 'Reorder ${item.exercise.name}',
-                child: const Padding(
-                  padding: EdgeInsets.all(AppSpacing.xs),
-                  child: Icon(Icons.drag_indicator_rounded),
-                ),
-              ),
-            ),
-            title: Text(item.exercise.name),
-            subtitle: Text(
-              '${describeSets(item.sets, unit, weighted: item.exercise.usesExternalWeight)}'
-              ' · Rest ${formatRest(item.restSeconds)}'
-              '${item.notes == null ? '' : '\n${item.notes}'}',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Exercise options',
-              onSelected: (value) => value == 'edit'
-                  ? context.push(Routes.planExercise(plan.id, item.id))
-                  : onRemove(item),
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'edit',
-                  child: ListTile(leading: Icon(Icons.tune_rounded), title: Text('Edit sets')),
-                ),
-                PopupMenuItem(
-                  value: 'remove',
-                  child: ListTile(
-                    leading: Icon(Icons.remove_circle_outline_rounded),
-                    title: Text('Remove from plan'),
-                  ),
-                ),
-              ],
+        final day = days[i];
+        return _DayCard(key: ValueKey(day.id), day: day, index: i, planId: plan.id);
+      },
+    );
+  }
+}
+
+class _DayCard extends ConsumerWidget {
+  const _DayCard({super.key, required this.day, required this.index, required this.planId});
+
+  final PlanDay day;
+  final int index;
+  final String planId;
+
+  String get _summary {
+    if (day.isRestDay) return 'Rest day';
+    final count = day.exercises.length;
+    if (count == 0) return 'No exercises yet';
+    final names = day.exercises.map((e) => e.exercise.name).join(', ');
+    return '$count exercise${count == 1 ? '' : 's'} · $names';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: ListTile(
+        contentPadding: const EdgeInsets.only(left: AppSpacing.xs, right: AppSpacing.xxs),
+        onTap: () => context.push(Routes.planDay(planId, day.id)),
+        leading: ReorderableDragStartListener(
+          index: index,
+          child: Semantics(
+            label: 'Reorder ${day.label}',
+            child: const Padding(
+              padding: EdgeInsets.all(AppSpacing.xs),
+              child: Icon(Icons.drag_indicator_rounded),
             ),
           ),
-        );
-      },
+        ),
+        title: Row(
+          children: [
+            Flexible(child: Text(day.label, overflow: TextOverflow.ellipsis)),
+            if (day.isRestDay) ...[
+              AppSpacing.gapXs,
+              Icon(Icons.bedtime_outlined, size: 18, color: context.tokens.mutedText),
+            ],
+          ],
+        ),
+        subtitle: Text(_summary, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (day.canStart)
+              IconButton(
+                tooltip: 'Start ${day.label}',
+                icon: const Icon(Icons.play_circle_fill_rounded),
+                color: context.colors.primary,
+                onPressed: () => startWorkoutFlow(context, ref, dayId: day.id),
+              ),
+            PlanDayMenuButton(day: day),
+          ],
+        ),
+      ),
     );
   }
 }

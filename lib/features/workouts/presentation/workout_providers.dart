@@ -91,9 +91,8 @@ class WorkoutActions {
     }
   }
 
-  Future<({String? startedId, Workout? alreadyActive, String? error})> startFromPlan(
-    String planId,
-  ) => _start((repo, id) => repo.startFromPlan(id, planId));
+  Future<({String? startedId, Workout? alreadyActive, String? error})> startFromDay(String dayId) =>
+      _start((repo, id) => repo.startFromDay(id, dayId));
 
   Future<({String? startedId, Workout? alreadyActive, String? error})> startEmpty() =>
       _start((repo, id) => repo.startEmpty(id));

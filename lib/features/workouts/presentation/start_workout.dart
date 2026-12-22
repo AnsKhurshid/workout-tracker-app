@@ -7,12 +7,12 @@ import '../../../routing/routes.dart';
 import '../domain/workout.dart';
 import 'workout_providers.dart';
 
-/// Starts a workout from [planId] (or an empty one) and opens it. If another
+/// Starts a workout from the plan day [dayId] (or an empty one) and opens it. If another
 /// workout is in progress, offers to resume it or discard it first.
-Future<void> startWorkoutFlow(BuildContext context, WidgetRef ref, {String? planId}) async {
+Future<void> startWorkoutFlow(BuildContext context, WidgetRef ref, {String? dayId}) async {
   final actions = ref.read(workoutActionsProvider);
   Future<({String? startedId, Workout? alreadyActive, String? error})> start() =>
-      planId == null ? actions.startEmpty() : actions.startFromPlan(planId);
+      dayId == null ? actions.startEmpty() : actions.startFromDay(dayId);
 
   var result = await start();
   if (!context.mounted) return;

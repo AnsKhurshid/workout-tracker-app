@@ -37,6 +37,10 @@ class DriftPlanRepository implements PlanRepository {
   final PlanTombstones _tombstones;
 
   static const _planGone = ValidationFailure('This plan no longer exists.');
+  static const _dayGone = ValidationFailure('This day no longer exists.');
+  static const _restDay = ValidationFailure(
+    'This is a rest day. Turn off "Rest day" to add exercises.',
+  );
   static const _exerciseGone = ValidationFailure('This exercise is no longer in the plan.');
 
   Future<T> _guard<T>(String operation, Future<T> Function() body) =>
@@ -61,7 +65,7 @@ class DriftPlanRepository implements PlanRepository {
   @override
   Stream<List<WorkoutPlan>> watchPlans(String userId) => watchQuery(
     _db,
-    [_db.workoutPlans, _db.planExercises],
+    [_db.workoutPlans, _db.planDays, _db.planExercises],
     () => _guard('load plans', () async {
       final plans =
           await (_db.select(_db.workoutPlans)
@@ -72,7 +76,8 @@ class DriftPlanRepository implements PlanRepository {
                 ]))
               .get();
       final counts = await _exerciseCounts(userId);
-      return [for (final p in plans) _planToDomain(p, counts[p.id] ?? 0)];
+      final days = await _dayCounts(userId);
+      return [for (final p in plans) _planToDomain(p, counts[p.id] ?? 0, days[p.id] ?? 0)];
     }),
   );
 
@@ -88,18 +93,33 @@ class DriftPlanRepository implements PlanRepository {
     return {for (final r in rows) r.read(pe.planId)!: r.read(count) ?? 0};
   }
 
-  static WorkoutPlan _planToDomain(WorkoutPlanRow row, int exerciseCount) => WorkoutPlan(
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    isActive: row.isActive,
-    exerciseCount: exerciseCount,
-    updatedAt: row.updatedAt,
-  );
+  Future<Map<String, int>> _dayCounts(String userId) async {
+    final d = _db.planDays;
+    final count = d.id.count();
+    final rows =
+        await (_db.selectOnly(d)
+              ..addColumns([d.planId, count])
+              ..where(d.userId.equals(userId) & d.deletedAt.isNull())
+              ..groupBy([d.planId]))
+            .get();
+    return {for (final r in rows) r.read(d.planId)!: r.read(count) ?? 0};
+  }
+
+  static WorkoutPlan _planToDomain(WorkoutPlanRow row, int exerciseCount, int dayCount) =>
+      WorkoutPlan(
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        isActive: row.isActive,
+        exerciseCount: exerciseCount,
+        dayCount: dayCount,
+        updatedAt: row.updatedAt,
+      );
 
   @override
   Stream<PlanDetail?> watchPlan(String userId, String planId) => watchQuery(_db, [
     _db.workoutPlans,
+    _db.planDays,
     _db.planExercises,
     _db.planExerciseSets,
     _db.exercises,
@@ -135,18 +155,39 @@ class DriftPlanRepository implements PlanRepository {
       }
     }
 
+    final dayRows = await _liveDays(planId);
+    final byDay = <String, List<PlanExerciseItem>>{};
+    for (final i in items) {
+      byDay
+          .putIfAbsent(i.item.planDayId, () => [])
+          .add(
+            PlanExerciseItem(
+              id: i.item.id,
+              planId: i.item.planId,
+              dayId: i.item.planDayId,
+              exercise: DriftExerciseRepository.toDomain(i.exercise),
+              position: i.item.position,
+              restSeconds: i.item.restSeconds,
+              notes: i.item.notes,
+              sets: setsByParent[i.item.id] ?? const [],
+            ),
+          );
+    }
+
     return PlanDetail(
-      plan: _planToDomain(plan, items.length),
-      exercises: [
-        for (final i in items)
-          PlanExerciseItem(
-            id: i.item.id,
-            planId: i.item.planId,
-            exercise: DriftExerciseRepository.toDomain(i.exercise),
-            position: i.item.position,
-            restSeconds: i.item.restSeconds,
-            notes: i.item.notes,
-            sets: setsByParent[i.item.id] ?? const [],
+      plan: _planToDomain(plan, items.length, dayRows.length),
+      days: [
+        for (final (index, d) in dayRows.indexed)
+          PlanDay(
+            id: d.id,
+            planId: d.planId,
+            name: d.name,
+            // Shown position, so "Day N" is always 1..n even if stored
+            // positions have gaps.
+            position: index,
+            isRestDay: d.isRestDay,
+            notes: d.notes,
+            exercises: byDay[d.id] ?? const [],
           ),
       ],
     );
@@ -158,6 +199,22 @@ class DriftPlanRepository implements PlanRepository {
     targetReps: row.targetReps,
     targetWeightKg: row.targetWeightKg,
   );
+
+  Future<List<PlanDayRow>> _liveDays(String planId) =>
+      (_db.select(_db.planDays)
+            ..where((d) => d.planId.equals(planId) & d.deletedAt.isNull())
+            ..orderBy([(d) => OrderingTerm.asc(d.position), (d) => OrderingTerm.asc(d.createdAt)]))
+          .get();
+
+  Future<PlanDayRow> _ownDay(String userId, String dayId) async {
+    final row =
+        await (_db.select(_db.planDays)
+              ..where((d) => d.id.equals(dayId) & d.userId.equals(userId) & d.deletedAt.isNull()))
+            .getSingleOrNull();
+    if (row == null) throw _dayGone;
+    await _ownPlan(userId, row.planId);
+    return row;
+  }
 
   Future<WorkoutPlanRow?> _findPlan(String userId, String planId) =>
       (_db.select(_db.workoutPlans)
@@ -202,6 +259,22 @@ class DriftPlanRepository implements PlanRepository {
               ),
             );
         await _enqueue(userId, SyncTables.workoutPlans, id);
+        // Every plan starts with one day, so exercises can be added at once.
+        final dayId = _ids.newId();
+        await _db
+            .into(_db.planDays)
+            .insert(
+              PlanDaysCompanion.insert(
+                id: dayId,
+                userId: userId,
+                planId: id,
+                name: 'Day 1',
+                position: 0,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await _enqueue(userId, SyncTables.planDays, dayId);
       });
       return id;
     });
@@ -276,29 +349,212 @@ class DriftPlanRepository implements PlanRepository {
           );
       await _enqueue(userId, SyncTables.workoutPlans, newPlanId);
 
-      for (final (index, item) in source.exercises.indexed) {
-        final newItemId = _ids.newId();
-        await _db
-            .into(_db.planExercises)
-            .insert(
-              PlanExercisesCompanion.insert(
-                id: newItemId,
-                userId: userId,
-                planId: newPlanId,
-                exerciseId: item.exercise.id,
-                position: index,
-                restSeconds: Value(item.restSeconds),
-                notes: Value(item.notes),
-                createdAt: now,
-                updatedAt: now,
-              ),
-            );
-        await _enqueue(userId, SyncTables.planExercises, newItemId);
-        await _insertSets(userId, newItemId, item.sets.map((s) => s.asNew()).toList(), now);
+      for (final day in source.days) {
+        await _copyDay(userId, newPlanId, day, name: day.name, position: day.position, now: now);
       }
       return newPlanId;
     });
   });
+
+  /// Inserts a copy of [day] (exercises and sets, new IDs) into [planId].
+  Future<String> _copyDay(
+    String userId,
+    String planId,
+    PlanDay day, {
+    required String name,
+    required int position,
+    required DateTime now,
+  }) async {
+    final dayId = _ids.newId();
+    await _db
+        .into(_db.planDays)
+        .insert(
+          PlanDaysCompanion.insert(
+            id: dayId,
+            userId: userId,
+            planId: planId,
+            name: name,
+            position: position,
+            isRestDay: Value(day.isRestDay),
+            notes: Value(day.notes),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await _enqueue(userId, SyncTables.planDays, dayId);
+    for (final (index, item) in day.exercises.indexed) {
+      final newItemId = _ids.newId();
+      await _db
+          .into(_db.planExercises)
+          .insert(
+            PlanExercisesCompanion.insert(
+              id: newItemId,
+              userId: userId,
+              planId: planId,
+              planDayId: dayId,
+              exerciseId: item.exercise.id,
+              position: index,
+              restSeconds: Value(item.restSeconds),
+              notes: Value(item.notes),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await _enqueue(userId, SyncTables.planExercises, newItemId);
+      await _insertSets(userId, newItemId, item.sets.map((s) => s.asNew()).toList(), now);
+    }
+    return dayId;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Days
+  // ---------------------------------------------------------------------------
+
+  @override
+  Future<String> addDay(String userId, String planId, {String? name, bool isRestDay = false}) {
+    if (name != null) _check(PlanValidators.dayName(name));
+    return _guard('add day', () async {
+      return _db.transaction(() async {
+        await _ownPlan(userId, planId);
+        final days = await _liveDays(planId);
+        final now = _clock.nowUtc();
+        final id = _ids.newId();
+        final position = days.isEmpty ? 0 : days.last.position + 1;
+        await _db
+            .into(_db.planDays)
+            .insert(
+              PlanDaysCompanion.insert(
+                id: id,
+                userId: userId,
+                planId: planId,
+                name: name?.trim() ?? 'Day ${days.length + 1}',
+                position: position,
+                isRestDay: Value(isRestDay),
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+        await _enqueue(userId, SyncTables.planDays, id);
+        await _touchPlan(userId, planId, now);
+        return id;
+      });
+    });
+  }
+
+  @override
+  Future<void> updateDay(
+    String userId,
+    String dayId, {
+    required String name,
+    String? notes,
+    required bool isRestDay,
+  }) {
+    _check(PlanValidators.dayName(name) ?? PlanValidators.longText(notes));
+    return _guard('update day', () async {
+      await _db.transaction(() async {
+        final row = await _ownDay(userId, dayId);
+        final now = _clock.nowUtc();
+        if (isRestDay && !row.isRestDay) {
+          await _tombstones.dayExercises(userId, dayId, now);
+        }
+        await (_db.update(_db.planDays)..where((d) => d.id.equals(dayId))).write(
+          PlanDaysCompanion(
+            name: Value(name.trim()),
+            notes: Value(_clean(notes)),
+            isRestDay: Value(isRestDay),
+            updatedAt: Value(now),
+          ),
+        );
+        await _enqueue(userId, SyncTables.planDays, dayId);
+        await _touchPlan(userId, row.planId, now);
+      });
+    });
+  }
+
+  @override
+  Future<void> deleteDay(String userId, String dayId) => _guard('delete day', () async {
+    await _db.transaction(() async {
+      final row = await _ownDay(userId, dayId);
+      final now = _clock.nowUtc();
+      await _tombstones.day(userId, dayId, now);
+      await _renumberDays(userId, row.planId, now);
+      await _touchPlan(userId, row.planId, now);
+    });
+  });
+
+  /// Positions 0..n-1 in the current order.
+  Future<void> _renumberDays(String userId, String planId, DateTime now) async {
+    for (final (index, d) in (await _liveDays(planId)).indexed) {
+      await _moveDay(userId, d, index, now);
+    }
+  }
+
+  static final _numberedName = RegExp(r'^Day \d+$');
+
+  /// Puts [day] at [index]. A day still called "Day N" is renamed to match
+  /// its new place. Returns whether anything changed.
+  Future<bool> _moveDay(String userId, PlanDayRow day, int index, DateTime now) async {
+    final rename = _numberedName.hasMatch(day.name) && day.name != 'Day ${index + 1}';
+    if (day.position == index && !rename) return false;
+    await (_db.update(_db.planDays)..where((x) => x.id.equals(day.id))).write(
+      PlanDaysCompanion(
+        position: Value(index),
+        name: rename ? Value('Day ${index + 1}') : const Value.absent(),
+        updatedAt: Value(now),
+      ),
+    );
+    await _enqueue(userId, SyncTables.planDays, day.id);
+    return true;
+  }
+
+  @override
+  Future<String> duplicateDay(String userId, String dayId) => _guard('duplicate day', () async {
+    return _db.transaction(() async {
+      final row = await _ownDay(userId, dayId);
+      final plan = await _loadPlan(userId, row.planId) ?? (throw _planGone);
+      final day = plan.day(dayId) ?? (throw _dayGone);
+      final days = await _liveDays(row.planId);
+      final now = _clock.nowUtc();
+      final id = await _copyDay(
+        userId,
+        row.planId,
+        day,
+        name: copyName(day.name),
+        position: days.last.position + 1,
+        now: now,
+      );
+      await _touchPlan(userId, row.planId, now);
+      return id;
+    });
+  });
+
+  @override
+  Future<void> reorderDays(String userId, String planId, List<String> orderedIds) =>
+      _guard('reorder days', () async {
+        await _db.transaction(() async {
+          await _ownPlan(userId, planId);
+          final rows = await _liveDays(planId);
+          final current = {for (final r in rows) r.id: r};
+          _checkSameIds(orderedIds, current.keys);
+          final now = _clock.nowUtc();
+          var changed = false;
+          for (final (index, id) in orderedIds.indexed) {
+            if (await _moveDay(userId, current[id]!, index, now)) changed = true;
+          }
+          if (changed) await _touchPlan(userId, planId, now);
+        });
+      });
+
+  static void _checkSameIds(List<String> orderedIds, Iterable<String> current) {
+    final set = current.toSet();
+    if (orderedIds.length != set.length ||
+        orderedIds.toSet().length != orderedIds.length ||
+        !orderedIds.every(set.contains)) {
+      throw const ValidationFailure(
+        'The plan changed while you were reordering. Please try again.',
+      );
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Plan exercises
@@ -352,7 +608,7 @@ class DriftPlanRepository implements PlanRepository {
   @override
   Future<String> addExercise(
     String userId,
-    String planId,
+    String dayId,
     String exerciseId, {
     required int restSeconds,
     List<PlanSetTemplate>? sets,
@@ -361,7 +617,9 @@ class DriftPlanRepository implements PlanRepository {
     _check(PlanValidators.restSeconds(restSeconds) ?? PlanValidators.sets(template));
     return _guard('add exercise to plan', () async {
       return _db.transaction(() async {
-        await _ownPlan(userId, planId);
+        final day = await _ownDay(userId, dayId);
+        if (day.isRestDay) throw _restDay;
+        final planId = day.planId;
         final exercise =
             await (_db.select(_db.exercises)..where(
                   (e) =>
@@ -379,7 +637,7 @@ class DriftPlanRepository implements PlanRepository {
         final last =
             await (_db.selectOnly(pe)
                   ..addColumns([maxPosition])
-                  ..where(pe.planId.equals(planId) & pe.deletedAt.isNull()))
+                  ..where(pe.planDayId.equals(dayId) & pe.deletedAt.isNull()))
                 .map((r) => r.read(maxPosition))
                 .getSingle();
 
@@ -392,6 +650,7 @@ class DriftPlanRepository implements PlanRepository {
                 id: id,
                 userId: userId,
                 planId: planId,
+                planDayId: dayId,
                 exerciseId: exerciseId,
                 position: (last ?? -1) + 1,
                 restSeconds: Value(restSeconds),
@@ -435,21 +694,15 @@ class DriftPlanRepository implements PlanRepository {
       });
 
   @override
-  Future<void> reorderExercises(String userId, String planId, List<String> orderedIds) =>
+  Future<void> reorderExercises(String userId, String dayId, List<String> orderedIds) =>
       _guard('reorder plan', () async {
         await _db.transaction(() async {
-          await _ownPlan(userId, planId);
+          final day = await _ownDay(userId, dayId);
           final rows = await (_db.select(
             _db.planExercises,
-          )..where((p) => p.planId.equals(planId) & p.deletedAt.isNull())).get();
+          )..where((p) => p.planDayId.equals(dayId) & p.deletedAt.isNull())).get();
           final current = {for (final r in rows) r.id: r};
-          if (orderedIds.length != current.length ||
-              orderedIds.toSet().length != orderedIds.length ||
-              !orderedIds.every(current.containsKey)) {
-            throw const ValidationFailure(
-              'The plan changed while you were reordering. Please try again.',
-            );
-          }
+          _checkSameIds(orderedIds, current.keys);
           final now = _clock.nowUtc();
           var changed = false;
           for (final (index, id) in orderedIds.indexed) {
@@ -460,7 +713,7 @@ class DriftPlanRepository implements PlanRepository {
             );
             await _enqueue(userId, SyncTables.planExercises, id);
           }
-          if (changed) await _touchPlan(userId, planId, now);
+          if (changed) await _touchPlan(userId, day.planId, now);
         });
       });
 

@@ -39,8 +39,34 @@ class PlanTombstones {
     );
   }
 
+  /// Tombstones a day's exercises (and their sets), not the day itself.
+  Future<void> dayExercises(String userId, String dayId, DateTime now) async {
+    final items = await (_db.select(
+      _db.planExercises,
+    )..where((p) => p.planDayId.equals(dayId) & p.deletedAt.isNull())).get();
+    for (final item in items) {
+      await planExercise(userId, item.id, now);
+    }
+  }
+
+  /// Tombstones a day with its exercises.
+  Future<void> day(String userId, String dayId, DateTime now) async {
+    await dayExercises(userId, dayId, now);
+    await (_db.update(_db.planDays)..where((d) => d.id.equals(dayId))).write(
+      PlanDaysCompanion(deletedAt: Value(now), updatedAt: Value(now)),
+    );
+    await _outbox.enqueue(userId: userId, table: SyncTables.planDays, recordId: dayId);
+  }
+
   /// Tombstones a plan with everything in it.
   Future<void> plan(String userId, String planId, DateTime now) async {
+    final days = await (_db.select(
+      _db.planDays,
+    )..where((d) => d.planId.equals(planId) & d.deletedAt.isNull())).get();
+    for (final d in days) {
+      await day(userId, d.id, now);
+    }
+    // Anything left without a live day (should not happen).
     final items = await (_db.select(
       _db.planExercises,
     )..where((p) => p.planId.equals(planId) & p.deletedAt.isNull())).get();

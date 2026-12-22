@@ -68,17 +68,37 @@ class PlanActions {
   Future<ActionResult<String>> duplicate(String planId) =>
       _run((repo, id) => repo.duplicatePlan(id, planId));
 
+  Future<ActionResult<String>> addDay(String planId, {String? name, bool isRestDay = false}) =>
+      _run((repo, id) => repo.addDay(id, planId, name: name, isRestDay: isRestDay));
+
+  Future<ActionResult<void>> updateDay(
+    String dayId, {
+    required String name,
+    String? notes,
+    required bool isRestDay,
+  }) =>
+      _run((repo, id) => repo.updateDay(id, dayId, name: name, notes: notes, isRestDay: isRestDay));
+
+  Future<ActionResult<void>> deleteDay(String dayId) =>
+      _run((repo, id) => repo.deleteDay(id, dayId));
+
+  Future<ActionResult<String>> duplicateDay(String dayId) =>
+      _run((repo, id) => repo.duplicateDay(id, dayId));
+
+  Future<ActionResult<void>> reorderDays(String planId, List<String> orderedIds) =>
+      _run((repo, id) => repo.reorderDays(id, planId, orderedIds));
+
   Future<ActionResult<String>> addExercise(
-    String planId,
+    String dayId,
     String exerciseId, {
     required int restSeconds,
-  }) => _run((repo, id) => repo.addExercise(id, planId, exerciseId, restSeconds: restSeconds));
+  }) => _run((repo, id) => repo.addExercise(id, dayId, exerciseId, restSeconds: restSeconds));
 
   Future<ActionResult<void>> removeExercise(String planExerciseId) =>
       _run((repo, id) => repo.removeExercise(id, planExerciseId));
 
-  Future<ActionResult<void>> reorder(String planId, List<String> orderedIds) =>
-      _run((repo, id) => repo.reorderExercises(id, planId, orderedIds));
+  Future<ActionResult<void>> reorder(String dayId, List<String> orderedIds) =>
+      _run((repo, id) => repo.reorderExercises(id, dayId, orderedIds));
 
   Future<ActionResult<void>> savePlanExercise(
     String planExerciseId, {

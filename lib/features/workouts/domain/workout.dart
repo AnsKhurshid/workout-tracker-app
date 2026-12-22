@@ -23,6 +23,7 @@ class Workout {
     required this.id,
     required this.name,
     this.planId,
+    this.planDayId,
     required this.status,
     required this.startedAt,
     this.endedAt,
@@ -34,6 +35,9 @@ class Workout {
 
   /// The plan it was started from (null for Quick Start).
   final String? planId;
+
+  /// The plan day it was started from (null for Quick Start).
+  final String? planDayId;
   final WorkoutStatus status;
   final DateTime startedAt;
   final DateTime? endedAt;

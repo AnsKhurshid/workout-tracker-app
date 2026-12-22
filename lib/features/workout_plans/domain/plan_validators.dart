@@ -13,6 +13,15 @@ abstract final class PlanValidators {
     return null;
   }
 
+  static String? dayName(String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return 'Enter a day name.';
+    if (v.length > AppConstants.nameMaxLength) {
+      return 'Use at most ${AppConstants.nameMaxLength} characters.';
+    }
+    return null;
+  }
+
   static String? longText(String? value) {
     if ((value?.trim().length ?? 0) > AppConstants.longTextMaxLength) {
       return 'Use at most ${AppConstants.longTextMaxLength} characters.';

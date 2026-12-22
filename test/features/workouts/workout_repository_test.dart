@@ -28,7 +28,7 @@ void main() {
     final planId = await h.plans.createPlan(userA, name: 'Push Day');
     final bench = await h.plans.addExercise(
       userA,
-      planId,
+      await h.day(planId),
       SystemIds.benchPress,
       restSeconds: 120,
       sets: const [
@@ -44,17 +44,17 @@ void main() {
       notes: 'Pause on chest',
       sets: (await h.plans.watchPlan(userA, planId).first)!.exercises.first.sets,
     );
-    await h.plans.addExercise(userA, planId, SystemIds.pullUp, restSeconds: 90);
+    await h.plans.addExercise(userA, await h.day(planId), SystemIds.pullUp, restSeconds: 90);
     return planId;
   }
 
   group('starting', () {
     test('from a plan copies a snapshot of exercises, sets and settings', () async {
       final planId = await pushPlan();
-      final id = await h.workouts.startFromPlan(userA, planId);
+      final id = await h.workouts.startFromDay(userA, await h.day(planId));
       final d = await detail(id);
 
-      expect(d.workout.name, 'Push Day');
+      expect(d.workout.name, 'Push Day · Day 1');
       expect(d.workout.planId, planId);
       expect(d.workout.status, WorkoutStatus.inProgress);
       expect(d.exercises.map((e) => e.name), ['Barbell Bench Press', 'Pull-Up']);
@@ -77,7 +77,7 @@ void main() {
 
     test('the snapshot is independent of later plan and exercise changes', () async {
       final planId = await pushPlan();
-      final id = await h.workouts.startFromPlan(userA, planId);
+      final id = await h.workouts.startFromDay(userA, await h.day(planId));
       final plan = (await h.plans.watchPlan(userA, planId).first)!;
 
       await h.plans.updatePlanDetails(userA, planId, name: 'Renamed');
@@ -92,11 +92,28 @@ void main() {
       await h.plans.deletePlan(userA, planId);
 
       final d = await detail(id);
-      expect(d.workout.name, 'Push Day');
+      expect(d.workout.name, 'Push Day · Day 1');
       expect(d.exercises, hasLength(2));
       expect(d.exercises.first.restSeconds, 120);
       expect(d.exercises.first.instructions, 'Pause on chest');
       expect(d.exercises.first.sets, hasLength(3));
+    });
+
+    test('starts one day of the plan; rest days cannot be started', () async {
+      final planId = await h.plans.createPlan(userA, name: 'PPL');
+      final push = await h.day(planId);
+      await h.plans.updateDay(userA, push, name: 'Push', isRestDay: false);
+      await h.plans.addExercise(userA, push, SystemIds.benchPress, restSeconds: 90);
+      final pull = await h.plans.addDay(userA, planId, name: 'Pull');
+      await h.plans.addExercise(userA, pull, SystemIds.pullUp, restSeconds: 90);
+      final rest = await h.plans.addDay(userA, planId, name: 'Rest', isRestDay: true);
+
+      await expectLater(h.workouts.startFromDay(userA, rest), throwsA(isA<ValidationFailure>()));
+      final id = await h.workouts.startFromDay(userA, pull);
+      final d = await detail(id);
+      expect(d.workout.name, 'PPL · Pull');
+      expect((d.workout.planId, d.workout.planDayId), (planId, pull));
+      expect(d.exercises.map((e) => e.name), ['Pull-Up']);
     });
 
     test('only one workout can be in progress', () async {
@@ -123,7 +140,7 @@ void main() {
 
   group('logging sets', () {
     test('complete, uncomplete, edit values; weights round to 3 decimals', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       var set = (await detail(id)).exercises.first.sets[1];
 
       await h.workouts.updateSetValues(userA, set.id, weightKg: 61.23456, reps: 7);
@@ -142,7 +159,7 @@ void main() {
     });
 
     test('bodyweight sets never store a weight', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final set = (await detail(id)).exercises.last.sets.first;
       await h.workouts.completeSet(userA, set.id, weightKg: 10, reps: 12);
       final saved = (await detail(id)).exercises.last.sets.first;
@@ -150,7 +167,7 @@ void main() {
     });
 
     test('validation rejects impossible values', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final set = (await detail(id)).exercises.first.sets.first;
       expect(
         () => h.workouts.completeSet(userA, set.id, weightKg: -1, reps: 5),
@@ -167,7 +184,7 @@ void main() {
     });
 
     test('add, remove and retype sets', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final bench = (await detail(id)).exercises.first;
       final added = await h.workouts.addSet(userA, bench.id);
       var sets = (await detail(id)).exercises.first.sets;
@@ -184,7 +201,7 @@ void main() {
 
   group('exercises in a workout', () {
     test('add mid-workout, skip, move, notes, remove', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final squat = await h.workouts.addExercise(userA, id, SystemIds.backSquat, restSeconds: 150);
       var d = await detail(id);
       expect(d.exercises.map((e) => e.name), ['Barbell Bench Press', 'Pull-Up', 'Back Squat']);
@@ -207,7 +224,7 @@ void main() {
     });
 
     test('a workout belongs to its user', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final set = (await detail(id)).exercises.first.sets.first;
       expect(await h.workouts.watchWorkout(userB, id).first, isNull);
       expect(
@@ -220,7 +237,7 @@ void main() {
 
   group('finish and abandon', () {
     test('finish keeps unticked sets and records the end time', () async {
-      final id = await h.workouts.startFromPlan(userA, await pushPlan());
+      final id = await h.workouts.startFromDay(userA, await h.day(await pushPlan()));
       final set = (await detail(id)).exercises.first.sets[1];
       await h.workouts.completeSet(userA, set.id, weightKg: 60, reps: 8);
       h.clock.advance(const Duration(minutes: 45));

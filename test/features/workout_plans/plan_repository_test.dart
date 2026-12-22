@@ -26,7 +26,7 @@ void main() {
       expect(plans.single.name, 'Push Day');
       expect(plans.single.description, isNull);
       expect(plans.single.isActive, isTrue);
-      expect(await h.queued(), {'workout_plans:$id'});
+      expect(await h.queued(), {'workout_plans:$id', 'plan_days:${await h.day(id)}'});
 
       await h.db.delete(h.db.syncOutbox).go();
       await h.plans.updatePlanDetails(userA, id, name: 'Push A', description: 'Chest focus');
@@ -43,7 +43,7 @@ void main() {
       final a = await h.plans.createPlan(userA, name: 'A plan');
       final z = await h.plans.createPlan(userA, name: 'Z plan');
       await h.plans.setActive(userA, a, active: false);
-      await h.plans.addExercise(userA, z, SystemIds.benchPress, restSeconds: 90);
+      await h.plans.addExercise(userA, await h.day(z), SystemIds.benchPress, restSeconds: 90);
       final plans = await h.plans.watchPlans(userA).first;
       expect(plans.map((p) => p.id), [b, z, a]);
       expect(plans[1].exerciseCount, 1);
@@ -55,14 +55,20 @@ void main() {
       expect(await h.plans.watchPlan(userB, id).first, isNull);
       expect(() => h.plans.deletePlan(userB, id), throwsA(isA<ValidationFailure>()));
       expect(
-        () => h.plans.addExercise(userB, id, SystemIds.benchPress, restSeconds: 60),
+        () async =>
+            h.plans.addExercise(userB, await h.day(id), SystemIds.benchPress, restSeconds: 60),
         throwsA(isA<ValidationFailure>()),
       );
     });
 
     test('delete is a soft delete of the plan and everything in it', () async {
       final id = await h.plans.createPlan(userA, name: 'Push');
-      final pe = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      final pe = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
       await h.plans.deletePlan(userA, id);
 
       expect(await h.plans.watchPlans(userA).first, isEmpty);
@@ -90,12 +96,12 @@ void main() {
   group('exercises in a plan', () {
     test('adding uses the default template and appends in order', () async {
       final id = await h.plans.createPlan(userA, name: 'Full body');
-      await h.plans.addExercise(userA, id, SystemIds.backSquat, restSeconds: 120);
-      await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      await h.plans.addExercise(userA, await h.day(id), SystemIds.backSquat, restSeconds: 120);
+      await h.plans.addExercise(userA, await h.day(id), SystemIds.benchPress, restSeconds: 90);
       // The same exercise may appear twice with its own settings.
       await h.plans.addExercise(
         userA,
-        id,
+        await h.day(id),
         SystemIds.backSquat,
         restSeconds: 60,
         sets: const [PlanSetTemplate(setType: SetType.warmup, targetReps: 5, targetWeightKg: 40)],
@@ -122,7 +128,7 @@ void main() {
       final id = await h.plans.createPlan(userA, name: 'Core');
       final pe = await h.plans.addExercise(
         userA,
-        id,
+        await h.day(id),
         SystemIds.plank,
         restSeconds: 60,
         sets: const [PlanSetTemplate(targetReps: 1, targetWeightKg: 20)],
@@ -139,7 +145,12 @@ void main() {
 
     test('remove soft-deletes the item and its sets', () async {
       final id = await h.plans.createPlan(userA, name: 'Push');
-      final pe = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      final pe = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
       await h.plans.removeExercise(userA, pe);
       expect((await detail(id)).exercises, isEmpty);
       final sets = await h.db.select(h.db.planExerciseSets).get();
@@ -149,12 +160,27 @@ void main() {
 
     test('reorder rewrites positions and queues only moved rows', () async {
       final id = await h.plans.createPlan(userA, name: 'Order');
-      final a = await h.plans.addExercise(userA, id, SystemIds.backSquat, restSeconds: 90);
-      final b = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
-      final c = await h.plans.addExercise(userA, id, SystemIds.pullUp, restSeconds: 90);
+      final a = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.backSquat,
+        restSeconds: 90,
+      );
+      final b = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
+      final c = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.pullUp,
+        restSeconds: 90,
+      );
       await h.db.delete(h.db.syncOutbox).go();
 
-      await h.plans.reorderExercises(userA, id, [a, c, b]);
+      await h.plans.reorderExercises(userA, await h.day(id), [a, c, b]);
 
       final d = await detail(id);
       expect(d.exercises.map((e) => e.id), [a, c, b]);
@@ -164,15 +190,31 @@ void main() {
 
     test('reorder with a stale list is rejected', () async {
       final id = await h.plans.createPlan(userA, name: 'Order');
-      final a = await h.plans.addExercise(userA, id, SystemIds.backSquat, restSeconds: 90);
-      await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
-      expect(() => h.plans.reorderExercises(userA, id, [a]), throwsA(isA<ValidationFailure>()));
-      expect(() => h.plans.reorderExercises(userA, id, [a, a]), throwsA(isA<ValidationFailure>()));
+      final a = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.backSquat,
+        restSeconds: 90,
+      );
+      await h.plans.addExercise(userA, await h.day(id), SystemIds.benchPress, restSeconds: 90);
+      expect(
+        () async => h.plans.reorderExercises(userA, await h.day(id), [a]),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(
+        () async => h.plans.reorderExercises(userA, await h.day(id), [a, a]),
+        throwsA(isA<ValidationFailure>()),
+      );
     });
 
     test('updatePlanExercise updates, inserts and deletes sets in one save', () async {
       final id = await h.plans.createPlan(userA, name: 'Push');
-      final pe = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      final pe = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
       final before = (await detail(id)).exercises.single.sets;
 
       h.clock.advance(const Duration(minutes: 1));
@@ -205,7 +247,12 @@ void main() {
 
     test('set template validation', () async {
       final id = await h.plans.createPlan(userA, name: 'Push');
-      final pe = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      final pe = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
       Future<void> save(List<PlanSetTemplate> sets, {int rest = 90}) =>
           h.plans.updatePlanExercise(userA, pe, restSeconds: rest, sets: sets);
 
@@ -240,7 +287,7 @@ void main() {
         const ExerciseDraft(name: 'B only', category: ExerciseCategory.other),
       );
       expect(
-        () => h.plans.addExercise(userA, id, other, restSeconds: 90),
+        () async => h.plans.addExercise(userA, await h.day(id), other, restSeconds: 90),
         throwsA(isA<ValidationFailure>()),
       );
       final mine = await h.exercises.createCustom(
@@ -249,7 +296,7 @@ void main() {
       );
       await h.exercises.deleteCustom(userA, mine);
       expect(
-        () => h.plans.addExercise(userA, id, mine, restSeconds: 90),
+        () async => h.plans.addExercise(userA, await h.day(id), mine, restSeconds: 90),
         throwsA(isA<ValidationFailure>()),
       );
     });
@@ -258,7 +305,12 @@ void main() {
   group('duplicate', () {
     test('deep-copies with new IDs and the copy is independent', () async {
       final id = await h.plans.createPlan(userA, name: 'Push Day', description: 'Heavy');
-      final pe = await h.plans.addExercise(userA, id, SystemIds.benchPress, restSeconds: 120);
+      final pe = await h.plans.addExercise(
+        userA,
+        await h.day(id),
+        SystemIds.benchPress,
+        restSeconds: 120,
+      );
       await h.plans.updatePlanExercise(
         userA,
         pe,
@@ -269,7 +321,7 @@ void main() {
           PlanSetTemplate(targetReps: 5, targetWeightKg: 100),
         ],
       );
-      await h.plans.addExercise(userA, id, SystemIds.pullUp, restSeconds: 90);
+      await h.plans.addExercise(userA, await h.day(id), SystemIds.pullUp, restSeconds: 90);
       await h.db.delete(h.db.syncOutbox).go();
 
       final copyId = await h.plans.duplicatePlan(userA, id);
@@ -298,8 +350,7 @@ void main() {
         for (final e in copy.exercises) ...e.sets.map((s) => s.id),
       };
       expect(copyIds.intersection(originalIds), isEmpty, reason: 'all IDs are new');
-      // 1 plan + 2 exercises + 2 + 3 sets queued.
-      expect(await h.queued(), hasLength(8));
+      expect(await h.queued(), hasLength(9)); // plan, day, 2 exercises, 5 sets
 
       // Editing the copy never changes the original.
       final copyItem = copy.exercises.first;
@@ -328,6 +379,132 @@ void main() {
     test('copy name stays within the limit', () {
       expect(DriftPlanRepository.copyName('x' * 100).length, 100);
       expect(DriftPlanRepository.copyName('Legs'), 'Legs (copy)');
+    });
+  });
+
+  group('days', () {
+    test('a new plan has "Day 1"; days are added, renamed and counted', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final d1 = await h.day(id);
+      final d2 = await h.plans.addDay(userA, id);
+      final d3 = await h.plans.addDay(userA, id, name: 'Rest', isRestDay: true);
+      await h.plans.updateDay(userA, d1, name: ' Push ', notes: 'Heavy', isRestDay: false);
+
+      final d = await detail(id);
+      expect(d.days.map((x) => (x.id, x.name, x.position, x.isRestDay)), [
+        (d1, 'Push', 0, false),
+        (d2, 'Day 2', 1, false),
+        (d3, 'Rest', 2, true),
+      ]);
+      expect(d.days.first.label, 'Day 1 · Push');
+      expect(d.days[1].label, 'Day 2');
+      expect(d.days.first.notes, 'Heavy');
+      expect((await h.plans.watchPlans(userA).first).single.dayCount, 3);
+      expect(
+        () => h.plans.updateDay(userA, d1, name: '  ', isRestDay: false),
+        throwsA(isA<ValidationFailure>()),
+      );
+    });
+
+    test('exercises belong to their day', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final push = await h.day(id);
+      final pull = await h.plans.addDay(userA, id, name: 'Pull');
+      await h.plans.addExercise(userA, push, SystemIds.benchPress, restSeconds: 90);
+      final a = await h.plans.addExercise(userA, pull, SystemIds.pullUp, restSeconds: 90);
+      final b = await h.plans.addExercise(userA, pull, SystemIds.backSquat, restSeconds: 90);
+      await h.plans.reorderExercises(userA, pull, [b, a]);
+
+      final d = await detail(id);
+      expect(d.days[0].exercises.map((e) => e.exercise.name), ['Barbell Bench Press']);
+      expect(d.days[1].exercises.map((e) => e.id), [b, a]);
+      expect(d.days[1].exercises.map((e) => e.position), [0, 1]);
+      expect((await h.plans.watchPlans(userA).first).single.exerciseCount, 3);
+      // Reordering with another day's exercise is rejected.
+      expect(() => h.plans.reorderExercises(userA, push, [a]), throwsA(isA<ValidationFailure>()));
+    });
+
+    test('rest days hold no exercises; making a day rest removes them', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final day = await h.day(id);
+      final pe = await h.plans.addExercise(userA, day, SystemIds.benchPress, restSeconds: 90);
+      await h.plans.updateDay(userA, day, name: 'Day 1', isRestDay: true);
+
+      final d = await detail(id);
+      expect(d.days.single.isRestDay, isTrue);
+      expect(d.days.single.exercises, isEmpty);
+      expect(d.days.single.canStart, isFalse);
+      final row = await (h.db.select(
+        h.db.planExercises,
+      )..where((p) => p.id.equals(pe))).getSingle();
+      expect(row.deletedAt, isNotNull);
+      expect(
+        () => h.plans.addExercise(userA, day, SystemIds.pullUp, restSeconds: 90),
+        throwsA(isA<ValidationFailure>()),
+      );
+    });
+
+    test('reorder, duplicate and delete days', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final d1 = await h.day(id);
+      await h.plans.addExercise(userA, d1, SystemIds.benchPress, restSeconds: 120);
+      final d2 = await h.plans.addDay(userA, id, name: 'Pull');
+      final d3 = await h.plans.addDay(userA, id, name: 'Legs');
+
+      await h.plans.reorderDays(userA, id, [d3, d1, d2]);
+      expect((await detail(id)).days.map((d) => d.id), [d3, d1, d2]);
+      // A day still called "Day N" follows its new place; named days keep their name.
+      expect((await detail(id)).days.map((d) => d.name), ['Legs', 'Day 2', 'Pull']);
+      expect(() => h.plans.reorderDays(userA, id, [d1, d2]), throwsA(isA<ValidationFailure>()));
+
+      final copy = await h.plans.duplicateDay(userA, d1);
+      var d = await detail(id);
+      expect(d.days.map((x) => x.name), ['Legs', 'Day 2', 'Pull', 'Day 2 (copy)']);
+      expect(d.days.last.exercises.single.exercise.id, SystemIds.benchPress);
+      expect(d.days.last.exercises.single.restSeconds, 120);
+      expect(d.days.last.exercises.single.id, isNot(d.days[1].exercises.single.id));
+
+      await h.plans.deleteDay(userA, d1);
+      d = await detail(id);
+      expect(d.days.map((x) => (x.id, x.position)), [(d3, 0), (d2, 1), (copy, 2)]);
+      final gone = await (h.db.select(
+        h.db.planExercises,
+      )..where((p) => p.planDayId.equals(d1))).getSingle();
+      expect(gone.deletedAt, isNotNull);
+      expect(await h.queued(), contains('plan_days:$d1'));
+    });
+
+    test('duplicating a plan copies its days in order, rest days included', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      await h.plans.addExercise(userA, await h.day(id), SystemIds.benchPress, restSeconds: 90);
+      await h.plans.addDay(userA, id, name: 'Rest', isRestDay: true);
+      await h.plans.addDay(userA, id, name: 'Pull');
+
+      final copy = await detail(await h.plans.duplicatePlan(userA, id));
+      expect(copy.days.map((d) => (d.name, d.isRestDay, d.exercises.length)), [
+        ('Day 1', false, 1),
+        ('Rest', true, 0),
+        ('Pull', false, 0),
+      ]);
+    });
+
+    test('a day belongs to its user', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final day = await h.day(id);
+      expect(() => h.plans.addDay(userB, id), throwsA(isA<ValidationFailure>()));
+      expect(
+        () => h.plans.updateDay(userB, day, name: 'Mine', isRestDay: false),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(() => h.plans.deleteDay(userB, day), throwsA(isA<ValidationFailure>()));
+    });
+
+    test('deleting a plan deletes its days', () async {
+      final id = await h.plans.createPlan(userA, name: 'PPL');
+      final day = await h.day(id);
+      await h.plans.deletePlan(userA, id);
+      final row = await (h.db.select(h.db.planDays)..where((d) => d.id.equals(day))).getSingle();
+      expect(row.deletedAt, isNotNull);
     });
   });
 }

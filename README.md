@@ -22,9 +22,10 @@ workout screen, see what you lifted last time, and track progress over time.
 | Dark and light themes (dark by default) | Implemented |
 | Exercise library: 58 built-in exercises, search, category filter, custom exercises | Implemented. Works offline; custom exercises are queued for upload (Phase 6) |
 | Workout plans: create, rename, duplicate, activate/deactivate, delete | Implemented. Works offline; changes are queued for upload (Phase 6) |
-| Plan editor: add/remove/reorder exercises, sets (warm-up/working, reps, weight), rest, notes | Implemented |
+| Plan days: Day 1, Day 2… inside each plan; add, rename, reorder, duplicate, delete; rest days | Implemented. Existing plans were moved into a "Day 1" |
+| Day editor: add/remove/reorder exercises, sets (warm-up/working, reps, weight), rest, notes | Implemented |
 | Home dashboard | Greeting and honest empty states. Shows how many active plans you have; no fake statistics |
-| Start a workout from a plan or Quick start; log sets; previous performance; add/skip/reorder exercises; notes | Implemented. Saved on every change and restored after the app is closed; queued for upload (Phase 6) |
+| Start a workout from a plan day or Quick start; log sets; previous performance; add/skip/reorder exercises; notes | Implemented. Saved on every change and restored after the app is closed; queued for upload (Phase 6) |
 | Rest timer with optional notification; finish summary; discard | Implemented. Notification needs permission; toggle in Profile |
 | History, Progress tab | Not built yet (Phase 5); screens say so |
 
@@ -93,6 +94,9 @@ psql -d scratch -v ON_ERROR_STOP=1 \
 psql -d scratch -v ON_ERROR_STOP=1 -v step=pre -f supabase/tests/phase3_exercise_category_smoke.sql
 psql -d scratch -v ON_ERROR_STOP=1 -f supabase/migrations/20261222000100_exercise_category_and_muscles.sql
 psql -d scratch -v ON_ERROR_STOP=1 -v step=post -f supabase/tests/phase3_exercise_category_smoke.sql
+psql -d scratch -v ON_ERROR_STOP=1 -v step=pre -f supabase/tests/plan_days_smoke.sql
+psql -d scratch -v ON_ERROR_STOP=1 -f supabase/migrations/20261222000200_plan_days.sql
+psql -d scratch -v ON_ERROR_STOP=1 -v step=post -f supabase/tests/plan_days_smoke.sql
 ```
 
 (`phase1_schema_smoke.sql` targets the Phase 1 schema, so run it before the
