@@ -160,9 +160,9 @@ void main() {
       await pumpTestApp(tester, auth: signedIn(), remote: serverProfile());
 
       expect(find.text('Welcome back, Sam'), findsOneWidget);
-      expect(find.text('Create your first workout plan to get started.'), findsOneWidget);
+      expect(find.text('No plans yet'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Nothing logged yet'), 200);
-      expect(find.text('No activity this week'), findsOneWidget);
+      expect(find.text('Finish a workout to start a streak.'), findsOneWidget);
       expect(find.text('Nothing logged yet'), findsOneWidget);
       // No fabricated statistics anywhere on Home.
       final texts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? '').join(' ');

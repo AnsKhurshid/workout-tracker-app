@@ -31,6 +31,13 @@ final planDetailProvider = StreamProvider.autoDispose.family<PlanDetail?, String
   return ref.watch(planRepositoryProvider).watchPlan(user.id, planId);
 });
 
+/// Active plans with their days (for "Today's workout" on Home).
+final activePlanDetailsProvider = StreamProvider.autoDispose<List<PlanDetail>>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return Stream.value(const []);
+  return ref.watch(planRepositoryProvider).watchActivePlanDetails(user.id);
+});
+
 /// Plan changes for the signed-in user. Errors come back as messages.
 class PlanActions {
   PlanActions(this._ref);

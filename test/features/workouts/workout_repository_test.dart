@@ -249,11 +249,8 @@ void main() {
       expect(d.workout.elapsed(h.clock.current), const Duration(minutes: 45));
       expect(d.exercises.expand((e) => e.sets), hasLength(6), reason: 'nothing deleted');
       expect(await h.workouts.watchActive(userA).first, isNull);
-      // An ended workout can no longer be changed.
-      expect(
-        () => h.workouts.completeSet(userA, set.id, reps: 1),
-        throwsA(isA<ValidationFailure>()),
-      );
+      // It can't be finished twice (editing it is allowed, see the history tests).
+      expect(() => h.workouts.finish(userA, id), throwsA(isA<ValidationFailure>()));
     });
 
     test('abandon keeps the workout with status abandoned', () async {
@@ -347,5 +344,155 @@ void main() {
     expect(d.exercises.single.notes, 'Felt strong');
     final logged = d.exercises.single.sets.first;
     expect((logged.isCompleted, logged.weightKg, logged.reps), (true, 70.0, 5));
+  });
+
+  group('history', () {
+    /// A finished quick workout: bench 60×8 and 60×10 ticked, one set left.
+    Future<String> finishedBench({Duration length = const Duration(minutes: 40)}) async {
+      final id = await h.workouts.startEmpty(userA);
+      await h.workouts.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90);
+      final sets = (await detail(id)).exercises.single.sets;
+      await h.workouts.completeSet(userA, sets[0].id, weightKg: 60, reps: 8);
+      await h.workouts.completeSet(userA, sets[1].id, weightKg: 60, reps: 10);
+      h.clock.advance(length);
+      await h.workouts.finish(userA, id);
+      return id;
+    }
+
+    test('lists finished workouts newest first with counts; abandoned ones are marked', () async {
+      final first = await finishedBench();
+      h.clock.advance(const Duration(days: 1));
+      final discarded = await h.workouts.startEmpty(userA);
+      await h.workouts.abandon(userA, discarded);
+      h.clock.advance(const Duration(days: 1));
+      final second = await finishedBench();
+      await h.workouts.startEmpty(userA); // in progress: not in history
+
+      final list = await h.workouts.watchHistory(userA).first;
+      expect(list.map((x) => x.workout.id), [second, discarded, first]);
+      final entry = list.last;
+      expect(entry.exerciseCount, 1);
+      expect(entry.completedSets, 2);
+      expect(entry.volumeKg, 60 * 8 + 60 * 10);
+      expect(entry.workout.planId, isNull, reason: 'quick workouts are in history too');
+      expect(list[1].workout.status, WorkoutStatus.abandoned);
+      expect(await h.workouts.watchHistory(userB).first, isEmpty);
+    });
+
+    test('statistics use completed workouts only', () async {
+      await finishedBench();
+      final discarded = await h.workouts.startEmpty(userA);
+      final item = await h.workouts.addExercise(
+        userA,
+        discarded,
+        SystemIds.benchPress,
+        restSeconds: 90,
+      );
+      final set = (await detail(discarded)).exercises.single.sets.first;
+      await h.workouts.completeSet(userA, set.id, weightKg: 200, reps: 1);
+      await h.workouts.abandon(userA, discarded);
+      expect(item, isNotEmpty);
+
+      final records = await h.workouts.watchSetRecords(userA).first;
+      expect(records, hasLength(3), reason: '3 sets of the completed workout');
+      expect(records.where((r) => r.isCompleted).map((r) => r.weightKg), [60, 60]);
+      expect(records.first.exerciseName, 'Barbell Bench Press');
+    });
+
+    test('a finished workout can be edited: sets, exercises, notes, name and times', () async {
+      final id = await finishedBench();
+      final d = await detail(id);
+      final last = d.exercises.single.sets.last;
+      await h.workouts.completeSet(userA, last.id, weightKg: 62.5, reps: 6);
+      await h.workouts.addExercise(userA, id, SystemIds.pullUp, restSeconds: 60);
+      await h.workouts.updateWorkoutNotes(userA, id, 'Felt strong');
+      final start = DateTime.utc(2026, 12, 21, 17);
+      await h.workouts.updateWorkoutDetails(
+        userA,
+        id,
+        name: ' Monday push ',
+        startedAt: start,
+        endedAt: start.add(const Duration(minutes: 55)),
+      );
+
+      final after = await detail(id);
+      expect(after.workout.status, WorkoutStatus.completed);
+      expect(after.workout.name, 'Monday push');
+      expect(after.workout.notes, 'Felt strong');
+      expect(after.workout.elapsed(h.clock.current), const Duration(minutes: 55));
+      expect(after.exercises.map((e) => e.name), ['Barbell Bench Press', 'Pull-Up']);
+      expect(after.exercises.first.sets.last.weightKg, 62.5);
+      expect(await h.queued(), contains('workouts:$id'));
+    });
+
+    test('time edits are validated', () async {
+      final id = await finishedBench();
+      final start = DateTime.utc(2026, 12, 21, 17);
+      Future<void> edit(DateTime s, DateTime e, [String name = 'Push']) =>
+          h.workouts.updateWorkoutDetails(userA, id, name: name, startedAt: s, endedAt: e);
+      expect(
+        () => edit(start, start.subtract(const Duration(minutes: 1))),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(
+        () => edit(start, h.clock.current.add(const Duration(hours: 1))),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(
+        () => edit(start, start.add(const Duration(hours: 25))),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(() => edit(start, start, '  '), throwsA(isA<ValidationFailure>()));
+    });
+
+    test('a discarded workout is read-only', () async {
+      final id = await h.workouts.startEmpty(userA);
+      await h.workouts.abandon(userA, id);
+      expect(
+        () => h.workouts.addExercise(userA, id, SystemIds.benchPress, restSeconds: 90),
+        throwsA(isA<ValidationFailure>()),
+      );
+      expect(
+        () => h.workouts.updateWorkoutNotes(userA, id, 'x'),
+        throwsA(isA<ValidationFailure>()),
+      );
+    });
+
+    test('delete is a soft delete of the workout and everything in it', () async {
+      final id = await finishedBench();
+      final itemId = (await detail(id)).exercises.single.id;
+      await h.db.delete(h.db.syncOutbox).go();
+      await h.workouts.deleteWorkout(userA, id);
+
+      expect(await h.workouts.watchWorkout(userA, id).first, isNull);
+      expect(await h.workouts.watchHistory(userA).first, isEmpty);
+      expect(await h.workouts.watchSetRecords(userA).first, isEmpty);
+      final row = await (h.db.select(h.db.workouts)..where((w) => w.id.equals(id))).getSingle();
+      expect(row.deletedAt, isNotNull, reason: 'kept as a tombstone for sync');
+      final queued = await h.queued();
+      expect(queued, containsAll(['workouts:$id', 'workout_exercises:$itemId']));
+      expect(queued.where((q) => q.startsWith('workout_sets:')), hasLength(3));
+    });
+
+    test('an in-progress workout cannot be deleted; others cannot delete yours', () async {
+      final id = await h.workouts.startEmpty(userA);
+      expect(() => h.workouts.deleteWorkout(userA, id), throwsA(isA<ValidationFailure>()));
+      await h.workouts.finish(userA, id);
+      expect(() => h.workouts.deleteWorkout(userB, id), throwsA(isA<ValidationFailure>()));
+    });
+
+    test('editing a past workout shows what was done before it, not after', () async {
+      final older = await finishedBench();
+      h.clock.advance(const Duration(days: 2));
+      final newer = await finishedBench();
+      final perf = await h.workouts.watchPreviousPerformance(userA, {
+        SystemIds.benchPress,
+      }, excludeWorkoutId: older).first;
+      expect(perf, isEmpty, reason: 'nothing before the oldest workout');
+      final forNewer = await h.workouts.watchPreviousPerformance(userA, {
+        SystemIds.benchPress,
+      }, excludeWorkoutId: newer).first;
+      expect(forNewer[SystemIds.benchPress]!.sets.map((s) => s.reps), [8, 10]);
+    });
   });
 }

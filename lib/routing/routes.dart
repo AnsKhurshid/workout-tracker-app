@@ -23,6 +23,8 @@ abstract final class Routes {
   static String planDay(String planId, String dayId) => '${plan(planId)}/days/$dayId';
   static String planDayAddExercise(String planId, String dayId) =>
       '${planDay(planId, dayId)}/add-exercise';
+  static const history = '$workouts/history';
+  static String historyWorkout(String workoutId) => '$history/$workoutId';
   static const exercises = '$workouts/exercises';
   static const newExercise = '$exercises/new';
   static String exercise(String exerciseId) => '$exercises/$exerciseId';
@@ -33,6 +35,14 @@ abstract final class Routes {
   static const activeWorkoutAddExercise = '$activeWorkout/add-exercise';
   static const activeWorkoutNewExercise = '$activeWorkout/new-exercise';
   static String workoutSummary(String workoutId) => '/workout/summary/$workoutId';
+
+  // Editing a finished workout (Phase 5): full screen, outside the tab shell.
+  static String editWorkout(String workoutId) => '/workout/edit/$workoutId';
+  static String editWorkoutAddExercise(String workoutId) =>
+      '${editWorkout(workoutId)}/add-exercise';
+
+  // Progress tab (Phase 5).
+  static String exerciseProgress(String exerciseId) => '$progress/exercises/$exerciseId';
 
   static const publicRoutes = {welcome, login, register, checkEmail, forgotPassword};
 }

@@ -12,6 +12,7 @@ import '../../../core/sync/outbox.dart';
 import '../../../core/sync/sync_tables.dart';
 import '../../../core/utils/weight_converter.dart';
 import '../../../models/exercise_enums.dart';
+import '../../progress/domain/training_stats.dart';
 import '../domain/workout.dart';
 import '../domain/workout_repository.dart';
 
@@ -34,6 +35,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
 
   static const _workoutGone = ValidationFailure('This workout no longer exists.');
   static const _notActive = ValidationFailure('This workout has already ended.');
+  static const _notEditable = ValidationFailure("A discarded workout can't be changed.");
   static const _exerciseGone = ValidationFailure('This exercise is no longer in the workout.');
   static const _setGone = ValidationFailure('This set no longer exists.');
 
@@ -180,6 +182,11 @@ class DriftWorkoutRepository implements WorkoutRepository {
     if (exerciseIds.isEmpty) return const {};
     final w = _db.workouts;
     final we = _db.workoutExercises;
+    // When editing a past workout, "previous" means before it started.
+    final current = excludeWorkoutId == null
+        ? null
+        : await (_db.select(w)..where((x) => x.id.equals(excludeWorkoutId))).getSingleOrNull();
+    final before = current != null && current.status != 'in_progress' ? current.startedAt : null;
     // Every non-deleted occurrence of these exercises in completed workouts,
     // newest workout first.
     final rows =
@@ -192,7 +199,8 @@ class DriftWorkoutRepository implements WorkoutRepository {
                     w.deletedAt.isNull() &
                     (excludeWorkoutId == null
                         ? const Constant(true)
-                        : w.id.equals(excludeWorkoutId).not()),
+                        : w.id.equals(excludeWorkoutId).not()) &
+                    (before == null ? const Constant(true) : w.endedAt.isSmallerThanValue(before)),
               )
               ..orderBy([OrderingTerm.desc(w.endedAt), OrderingTerm.asc(we.position)]))
             .get();
@@ -237,6 +245,19 @@ class DriftWorkoutRepository implements WorkoutRepository {
   // Ownership helpers
   // ---------------------------------------------------------------------------
 
+  /// A workout whose contents can be changed: in progress, or completed
+  /// (editing history). Abandoned workouts are read-only.
+  Future<WorkoutRow> _ownEditable(String userId, String workoutId) async {
+    final w =
+        await (_db.select(_db.workouts)..where(
+              (w) => w.id.equals(workoutId) & w.userId.equals(userId) & w.deletedAt.isNull(),
+            ))
+            .getSingleOrNull();
+    if (w == null) throw _workoutGone;
+    if (w.status == 'abandoned') throw _notEditable;
+    return w;
+  }
+
   Future<WorkoutRow> _ownActive(String userId, String workoutId) async {
     final w =
         await (_db.select(_db.workouts)..where(
@@ -254,7 +275,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
               ..where((e) => e.id.equals(id) & e.userId.equals(userId) & e.deletedAt.isNull()))
             .getSingleOrNull();
     if (row == null) throw _exerciseGone;
-    await _ownActive(userId, row.workoutId);
+    await _ownEditable(userId, row.workoutId);
     return row;
   }
 
@@ -474,7 +495,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
     required int restSeconds,
   }) => _guard('add exercise to workout', () {
     return _db.transaction(() async {
-      await _ownActive(userId, workoutId);
+      await _ownEditable(userId, workoutId);
       final exercise =
           await (_db.select(_db.exercises)..where(
                 (e) =>
@@ -725,7 +746,7 @@ class DriftWorkoutRepository implements WorkoutRepository {
   Future<void> _updateWorkout(String userId, String workoutId, WorkoutsCompanion changes) =>
       _guard('update workout', () async {
         await _db.transaction(() async {
-          await _ownActive(userId, workoutId);
+          await _ownEditable(userId, workoutId);
           await (_db.update(_db.workouts)..where((w) => w.id.equals(workoutId))).write(
             changes.copyWith(updatedAt: Value(_clock.nowUtc())),
           );
@@ -766,4 +787,169 @@ class DriftWorkoutRepository implements WorkoutRepository {
   @override
   Future<void> abandon(String userId, String workoutId) =>
       _end(userId, workoutId, WorkoutStatus.abandoned);
+
+  // ---------------------------------------------------------------------------
+  // History
+  // ---------------------------------------------------------------------------
+
+  @override
+  Stream<List<HistoryWorkout>> watchHistory(String userId) => watchQuery(
+    _db,
+    [_db.workouts, _db.workoutExercises, _db.workoutSets],
+    () => _guard('load history', () async {
+      final workouts =
+          await (_db.select(_db.workouts)
+                ..where(
+                  (w) =>
+                      w.userId.equals(userId) &
+                      w.deletedAt.isNull() &
+                      w.status.isIn(const ['completed', 'abandoned']),
+                )
+                ..orderBy([(w) => OrderingTerm.desc(w.endedAt)]))
+              .get();
+      final sets = await _finishedSets(userId, statuses: const ['completed', 'abandoned']);
+      final byWorkout = <String, List<SetRecord>>{};
+      for (final s in sets) {
+        byWorkout.putIfAbsent(s.workoutId, () => []).add(s);
+      }
+      final exerciseCounts = await _exerciseCountsByWorkout(userId);
+      return [
+        for (final w in workouts)
+          HistoryWorkout.of(
+            _workout(w),
+            exerciseCount: exerciseCounts[w.id] ?? 0,
+            sets: byWorkout[w.id] ?? const [],
+          ),
+      ];
+    }),
+  );
+
+  Future<Map<String, int>> _exerciseCountsByWorkout(String userId) async {
+    final we = _db.workoutExercises;
+    final count = we.id.count();
+    final rows =
+        await (_db.selectOnly(we)
+              ..addColumns([we.workoutId, count])
+              ..where(we.userId.equals(userId) & we.deletedAt.isNull() & we.isSkipped.equals(false))
+              ..groupBy([we.workoutId]))
+            .get();
+    return {for (final r in rows) r.read(we.workoutId)!: r.read(count) ?? 0};
+  }
+
+  @override
+  Stream<List<SetRecord>> watchSetRecords(String userId) => watchQuery(_db, [
+    _db.workouts,
+    _db.workoutExercises,
+    _db.workoutSets,
+  ], () => _guard('load statistics', () => _finishedSets(userId, statuses: const ['completed'])));
+
+  /// Sets of non-deleted exercises in non-deleted workouts with [statuses].
+  Future<List<SetRecord>> _finishedSets(String userId, {required List<String> statuses}) async {
+    final w = _db.workouts;
+    final we = _db.workoutExercises;
+    final ws = _db.workoutSets;
+    final rows =
+        await (_db.select(ws).join([
+                innerJoin(we, we.id.equalsExp(ws.workoutExerciseId)),
+                innerJoin(w, w.id.equalsExp(we.workoutId)),
+              ])
+              ..where(
+                w.userId.equals(userId) &
+                    w.status.isIn(statuses) &
+                    w.deletedAt.isNull() &
+                    we.deletedAt.isNull() &
+                    ws.deletedAt.isNull(),
+              )
+              ..orderBy([
+                OrderingTerm.asc(w.endedAt),
+                OrderingTerm.asc(we.position),
+                OrderingTerm.asc(ws.position),
+              ]))
+            .get();
+    return rows.map((r) {
+      final set = r.readTable(ws);
+      final item = r.readTable(we);
+      final workout = r.readTable(w);
+      return SetRecord(
+        workoutId: workout.id,
+        workoutEndedAt: workout.endedAt ?? workout.startedAt,
+        exerciseId: item.exerciseId,
+        exerciseName: item.exerciseNameSnapshot,
+        weighted: item.usesExternalWeightSnapshot,
+        isWarmup: set.setType == SetType.warmup.dbValue,
+        isCompleted: set.isCompleted,
+        weightKg: set.weightKg,
+        reps: set.reps,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> updateWorkoutDetails(
+    String userId,
+    String workoutId, {
+    required String name,
+    required DateTime startedAt,
+    required DateTime endedAt,
+  }) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw const ValidationFailure('Enter a workout name.');
+    if (trimmed.length > AppConstants.nameMaxLength) {
+      throw const ValidationFailure('Use at most ${AppConstants.nameMaxLength} characters.');
+    }
+    final start = startedAt.toUtc();
+    final end = endedAt.toUtc();
+    if (end.isBefore(start)) {
+      throw const ValidationFailure('The end time must be after the start time.');
+    }
+    if (end.isAfter(_clock.nowUtc().add(const Duration(minutes: 1)))) {
+      throw const ValidationFailure("The end time can't be in the future.");
+    }
+    if (end.difference(start) > const Duration(hours: 24)) {
+      throw const ValidationFailure('A workout can last at most 24 hours.');
+    }
+    return _guard('update workout', () async {
+      await _db.transaction(() async {
+        final w = await _ownEditable(userId, workoutId);
+        if (w.status != WorkoutStatus.completed.dbValue) {
+          throw const ValidationFailure('Only finished workouts can have their times changed.');
+        }
+        await (_db.update(_db.workouts)..where((x) => x.id.equals(workoutId))).write(
+          WorkoutsCompanion(
+            name: Value(trimmed),
+            startedAt: Value(start),
+            endedAt: Value(end),
+            updatedAt: Value(_clock.nowUtc()),
+          ),
+        );
+        await _enqueue(userId, SyncTables.workouts, workoutId);
+      });
+    });
+  }
+
+  @override
+  Future<void> deleteWorkout(String userId, String workoutId) => _guard('delete workout', () async {
+    await _db.transaction(() async {
+      final w =
+          await (_db.select(_db.workouts)..where(
+                (x) => x.id.equals(workoutId) & x.userId.equals(userId) & x.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
+      if (w == null) throw _workoutGone;
+      if (w.status == WorkoutStatus.inProgress.dbValue) {
+        throw const ValidationFailure('Finish or discard the workout first.');
+      }
+      final now = _clock.nowUtc();
+      final items = await (_db.select(
+        _db.workoutExercises,
+      )..where((e) => e.workoutId.equals(workoutId) & e.deletedAt.isNull())).get();
+      for (final item in items) {
+        await _tombstoneItem(userId, item.id, now);
+      }
+      await (_db.update(_db.workouts)..where((x) => x.id.equals(workoutId))).write(
+        WorkoutsCompanion(deletedAt: Value(now), updatedAt: Value(now)),
+      );
+      await _enqueue(userId, SyncTables.workouts, workoutId);
+    });
+  });
 }
