@@ -1,4 +1,5 @@
 import '../../../core/errors/domain_exception.dart';
+import '../../progress/domain/training_stats.dart';
 import 'workout.dart';
 
 /// Thrown when starting a workout while another one is in progress. Only
@@ -20,8 +21,9 @@ abstract interface class WorkoutRepository {
   Stream<WorkoutDetail?> watchWorkout(String userId, String workoutId);
 
   /// For each exercise id: the completed sets from the most recent completed
-  /// workout containing it, excluding [excludeWorkoutId]. Abandoned and
-  /// deleted workouts are ignored.
+  /// workout containing it, excluding [excludeWorkoutId] (and, when that
+  /// workout is finished, anything after it started). Abandoned and deleted
+  /// workouts are ignored.
   Stream<Map<String, PreviousPerformance>> watchPreviousPerformance(
     String userId,
     Set<String> exerciseIds, {
@@ -70,4 +72,24 @@ abstract interface class WorkoutRepository {
 
   /// Ends the workout as abandoned. It is kept (never silently deleted).
   Future<void> abandon(String userId, String workoutId);
+
+  // History -------------------------------------------------------------------
+
+  /// Finished workouts (completed and abandoned), newest first, with counts.
+  Stream<List<HistoryWorkout>> watchHistory(String userId);
+
+  /// Every set of every completed workout, oldest first, for statistics.
+  Stream<List<SetRecord>> watchSetRecords(String userId);
+
+  /// Renames a completed workout and changes when it started and ended.
+  Future<void> updateWorkoutDetails(
+    String userId,
+    String workoutId, {
+    required String name,
+    required DateTime startedAt,
+    required DateTime endedAt,
+  });
+
+  /// Soft-deletes a finished workout with its exercises and sets.
+  Future<void> deleteWorkout(String userId, String workoutId);
 }

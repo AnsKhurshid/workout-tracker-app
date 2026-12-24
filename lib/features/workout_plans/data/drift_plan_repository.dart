@@ -125,6 +125,20 @@ class DriftPlanRepository implements PlanRepository {
     _db.exercises,
   ], () => _guard('load plan', () => _loadPlan(userId, planId)));
 
+  @override
+  Stream<List<PlanDetail>> watchActivePlanDetails(String userId) => watchQuery(
+    _db,
+    [_db.workoutPlans, _db.planDays, _db.planExercises, _db.planExerciseSets, _db.exercises],
+    () => _guard('load plans', () async {
+      final plans =
+          await (_db.select(_db.workoutPlans)..where(
+                (p) => p.userId.equals(userId) & p.deletedAt.isNull() & p.isActive.equals(true),
+              ))
+              .get();
+      return [for (final p in plans) ?await _loadPlan(userId, p.id)];
+    }),
+  );
+
   Future<PlanDetail?> _loadPlan(String userId, String planId) async {
     final plan = await _findPlan(userId, planId);
     if (plan == null) return null;

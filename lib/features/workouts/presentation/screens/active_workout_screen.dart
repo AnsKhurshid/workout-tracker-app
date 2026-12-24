@@ -191,18 +191,29 @@ class _ActiveWorkout extends ConsumerWidget {
         ),
         data: (d) {
           if (d == null) return const SizedBox.shrink();
-          return _WorkoutBody(detail: d, onAddExercise: () => _addExercise(context, ref));
+          return WorkoutEditor(detail: d, onAddExercise: () => _addExercise(context, ref));
         },
       ),
     );
   }
 }
 
-class _WorkoutBody extends ConsumerWidget {
-  const _WorkoutBody({required this.detail, required this.onAddExercise});
+/// Every exercise and set of a workout, editable in place. Used for the
+/// active workout and for editing a past one ([liveSession] false: no rest
+/// timer, and [header] widgets shown first).
+class WorkoutEditor extends ConsumerWidget {
+  const WorkoutEditor({
+    super.key,
+    required this.detail,
+    required this.onAddExercise,
+    this.liveSession = true,
+    this.header = const [],
+  });
 
   final WorkoutDetail detail;
   final VoidCallback onAddExercise;
+  final bool liveSession;
+  final List<Widget> header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -218,6 +229,7 @@ class _WorkoutBody extends ConsumerWidget {
     return ListView(
       padding: AppSpacing.screenPadding.copyWith(bottom: AppSpacing.xxl),
       children: [
+        ...header,
         if (detail.workout.notes != null) ...[
           Text(detail.workout.notes!, style: context.text.bodyMedium),
           AppSpacing.gapSm,
@@ -237,6 +249,7 @@ class _WorkoutBody extends ConsumerWidget {
             isFirst: i == 0,
             isLast: i == exercises.length - 1,
             nextLabel: _nextLabel(exercises, i),
+            liveSession: liveSession,
           ),
         AppSpacing.gapSm,
         OutlinedButton.icon(
@@ -266,6 +279,7 @@ class _ExerciseCard extends ConsumerWidget {
     required this.isFirst,
     required this.isLast,
     required this.nextLabel,
+    required this.liveSession,
   });
 
   final WorkoutExerciseItem item;
@@ -274,6 +288,7 @@ class _ExerciseCard extends ConsumerWidget {
   final bool isFirst;
   final bool isLast;
   final String? nextLabel;
+  final bool liveSession;
 
   String _formatSet(double? kg, int? reps) {
     final r = reps?.toString() ?? '–';
@@ -394,6 +409,7 @@ class _ExerciseCard extends ConsumerWidget {
                   suggestion: suggestions[i],
                   unit: unit,
                   restLabel: i < item.sets.length - 1 ? item.name : nextLabel,
+                  startRestTimer: liveSession,
                 ),
               Align(
                 alignment: Alignment.centerLeft,
@@ -462,6 +478,7 @@ class _SetRowView extends ConsumerStatefulWidget {
     required this.suggestion,
     required this.unit,
     required this.restLabel,
+    required this.startRestTimer,
   });
 
   final WorkoutExerciseItem item;
@@ -471,6 +488,7 @@ class _SetRowView extends ConsumerStatefulWidget {
   final SetSuggestion suggestion;
   final WeightUnit unit;
   final String? restLabel;
+  final bool startRestTimer;
 
   @override
   ConsumerState<_SetRowView> createState() => _SetRowViewState();
@@ -565,6 +583,7 @@ class _SetRowViewState extends ConsumerState<_SetRowView> {
       showAppSnackBar(context, result.error!, isError: true);
       return;
     }
+    if (!widget.startRestTimer) return;
     final autoStart = ref.read(currentProfileProvider).value?.autoStartRestTimer ?? true;
     if (autoStart && widget.item.restSeconds > 0) {
       await ref

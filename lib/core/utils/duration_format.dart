@@ -5,3 +5,10 @@ String formatRest(int seconds) {
   final s = seconds % 60;
   return '$m:${s.toString().padLeft(2, '0')}';
 }
+
+/// A workout length in words: "45 min", "1 h 05 min".
+String formatDurationShort(Duration d) {
+  final minutes = d.inMinutes;
+  if (minutes < 60) return '$minutes min';
+  return '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')} min';
+}

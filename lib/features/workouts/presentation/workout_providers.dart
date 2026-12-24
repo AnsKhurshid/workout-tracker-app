@@ -7,6 +7,7 @@ import '../../../core/errors/error_mapper.dart';
 import '../../../core/providers.dart';
 import '../../../core/utils/action_result.dart';
 import '../../authentication/presentation/auth_providers.dart';
+import '../../progress/domain/training_stats.dart';
 import '../data/drift_workout_repository.dart';
 import '../domain/rest_timer.dart';
 import '../domain/workout.dart';
@@ -51,6 +52,20 @@ final previousPerformanceProvider = StreamProvider.autoDispose
             excludeWorkoutId: key.workoutId,
           );
     });
+
+/// Finished workouts (completed and abandoned), newest first.
+final historyProvider = StreamProvider.autoDispose<List<HistoryWorkout>>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return Stream.value(const []);
+  return ref.watch(workoutRepositoryProvider).watchHistory(user.id);
+});
+
+/// Every set of every completed workout, for statistics and progress.
+final setRecordsProvider = StreamProvider.autoDispose<List<SetRecord>>((ref) {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return Stream.value(const []);
+  return ref.watch(workoutRepositoryProvider).watchSetRecords(user.id);
+});
 
 /// Workout changes for the signed-in user. Errors come back as messages.
 class WorkoutActions {
@@ -134,6 +149,24 @@ class WorkoutActions {
 
   Future<ActionResult<void>> updateWorkoutNotes(String workoutId, String? notes) =>
       _run((repo, id) => repo.updateWorkoutNotes(id, workoutId, notes));
+
+  Future<ActionResult<void>> updateDetails(
+    String workoutId, {
+    required String name,
+    required DateTime startedAt,
+    required DateTime endedAt,
+  }) => _run(
+    (repo, id) => repo.updateWorkoutDetails(
+      id,
+      workoutId,
+      name: name,
+      startedAt: startedAt,
+      endedAt: endedAt,
+    ),
+  );
+
+  Future<ActionResult<void>> delete(String workoutId) =>
+      _run((repo, id) => repo.deleteWorkout(id, workoutId));
 
   Future<ActionResult<void>> finish(String workoutId) async {
     final result = await _run((repo, id) => repo.finish(id, workoutId));

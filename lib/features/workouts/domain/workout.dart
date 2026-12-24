@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../models/exercise_enums.dart';
+import '../../progress/domain/training_stats.dart';
 
 /// Postgres `workout_status`.
 enum WorkoutStatus {
@@ -151,4 +152,48 @@ class PreviousPerformance {
   final List<PreviousSet> sets;
 
   List<PreviousSet> ofType(SetType type) => sets.where((s) => s.setType == type).toList();
+}
+
+/// A finished workout in the history list.
+@immutable
+class HistoryWorkout {
+  const HistoryWorkout({
+    required this.workout,
+    required this.exerciseCount,
+    required this.completedSets,
+    required this.volumeKg,
+  });
+
+  final Workout workout;
+
+  /// Exercises not skipped.
+  final int exerciseCount;
+
+  /// Ticked sets (warm-ups included).
+  final int completedSets;
+
+  /// Σ weight × reps of ticked working sets of weighted exercises.
+  final double volumeKg;
+
+  factory HistoryWorkout.of(
+    Workout workout, {
+    required int exerciseCount,
+    required List<SetRecord> sets,
+  }) {
+    var done = 0;
+    double volume = 0;
+    for (final s in sets) {
+      if (!s.isCompleted) continue;
+      done++;
+      if (s.counts && s.weighted && s.weightKg != null && s.reps != null) {
+        volume += s.weightKg! * s.reps!;
+      }
+    }
+    return HistoryWorkout(
+      workout: workout,
+      exerciseCount: exerciseCount,
+      completedSets: done,
+      volumeKg: volume,
+    );
+  }
 }

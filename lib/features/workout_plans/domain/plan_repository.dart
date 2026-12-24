@@ -12,6 +12,9 @@ abstract interface class PlanRepository {
   Stream<PlanDetail?> watchPlan(String userId, String planId);
 
   /// Creates a plan with one empty "Day 1". Returns the plan's id.
+  /// Active plans with their days, exercises and sets (for "Today's workout").
+  Stream<List<PlanDetail>> watchActivePlanDetails(String userId);
+
   Future<String> createPlan(String userId, {required String name, String? description});
 
   Future<void> updatePlanDetails(

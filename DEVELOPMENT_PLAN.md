@@ -143,16 +143,25 @@ the plan target, then empty) and 6 (include the notification, with a toggle).
 **Exit criteria met:** a full workout can be logged offline and survives app
 kill. Uploading workouts is Phase 6.
 
-## Phase 5 — History and analytics ⬜
+## Phase 5 — History and analytics ✅
 
-1. History list (date, duration, plan name, sets count) with filters; detail
-   view; edit past workouts (sets, notes, times); delete with confirmation.
-2. Home: welcome, today's workout (open question 2), quick start, recent
-   activity, weekly workout count, weekly completed sets, streak (open question 3).
-3. Progress: exercise picker (exercises the user has performed), charts for top
-   weight, reps, volume and estimated 1RM, plus estimated PR list.
-4. Tests: 1RM (Epley), volume rules, aggregation per session, weekly stats and
-   streak with time-zone edge cases, history edit/delete.
+Delivered (see [docs/phase-reports/PHASE_5_REPORT.md](docs/phase-reports/PHASE_5_REPORT.md)):
+
+1. History (Workouts tab → History): finished workouts newest first, by
+   month, with date, duration, exercises, sets and volume. Filter by plan or
+   quick workouts; discarded workouts hidden unless "Show discarded" is on.
+   Detail view; edit (sets, exercises, notes, name, date and times); delete
+   with confirmation (soft delete).
+2. Home: today's workout (open question 2: next day of the active plan done
+   least recently, rest days passed over and mentioned), quick start, this
+   week's workouts, sets and volume, week streak (open question 3), recent
+   activity.
+3. Progress tab: every exercise performed with its records (estimated 1RM,
+   heaviest, most reps); per exercise a chart of estimated 1RM, top weight,
+   volume or reps, its records and every session.
+4. Tests: 188 passing, including Epley, volume rules, per-session aggregation,
+   records, weekly stats and streak across the local/UTC date line, today's
+   suggestion, history edit/delete and screen flows.
 
 ## Phase 6 — Offline synchronisation ⬜
 
@@ -197,10 +206,10 @@ used unless you decide otherwise.
 1. **Category vs primary muscle group.** *Decided:* keep them as separate
    fields. Category is required; primary muscle group is optional. Done in
    Phase 3.
-2. **"Today's workout" on Home.** v1 has no plan scheduling. *Recommendation:*
+2. **"Today's workout" on Home.** *Decided (Phase 5): next day of the active plan done least recently; rest days are passed over and mentioned.* v1 has no plan scheduling. *Recommendation:*
    suggest the active plan done least recently ("Up next"), clearly labelled as
    a suggestion; no scheduling table in v1.
-3. **Workout streak definition.** *Recommendation:* consecutive calendar weeks
+3. **Workout streak definition.** *Decided (Phase 5): weeks in a row.* *Recommendation:* consecutive calendar weeks
    (Mon–Sun, device time zone) with at least one completed workout. Daily
    streaks punish rest days.
 4. **Abandoned workouts.** *Used in Phase 4 (history part in Phase 5).* *Recommendation:* keep them with status `abandoned`

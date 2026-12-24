@@ -18,12 +18,16 @@ import '../features/exercises/presentation/screens/exercise_form_screen.dart';
 import '../features/exercises/presentation/screens/exercise_library_screen.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/progress/presentation/exercise_progress_screen.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_day_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_detail_screen.dart';
 import '../features/workout_plans/presentation/screens/plan_exercise_screen.dart';
 import '../features/workout_plans/presentation/screens/workouts_screen.dart';
 import '../features/workouts/presentation/screens/active_workout_screen.dart';
+import '../features/workouts/presentation/screens/edit_workout_screen.dart';
+import '../features/workouts/presentation/screens/history_screen.dart';
+import '../features/workouts/presentation/screens/history_workout_screen.dart';
 import '../features/workouts/presentation/screens/workout_summary_screen.dart';
 import 'auth_redirect.dart';
 import 'routes.dart';
@@ -96,6 +100,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: '/workout/edit/:workoutId',
+        builder: (_, state) => EditWorkoutScreen(workoutId: state.pathParameters['workoutId']!),
+        routes: [
+          GoRoute(
+            path: 'add-exercise',
+            builder: (_, _) => const ExerciseLibraryScreen(pickMode: true),
+          ),
+        ],
+      ),
+      GoRoute(
         path: '/workout/summary/:workoutId',
         builder: (_, state) => WorkoutSummaryScreen(workoutId: state.pathParameters['workoutId']!),
       ),
@@ -115,7 +129,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: Routes.progress, builder: (_, _) => const ProgressScreen())],
+            routes: [
+              GoRoute(
+                path: Routes.progress,
+                builder: (_, _) => const ProgressScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'exercises/:exerciseId',
+                    builder: (_, state) =>
+                        ExerciseProgressScreen(exerciseId: state.pathParameters['exerciseId']!),
+                  ),
+                ],
+              ),
+            ],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: Routes.profile, builder: (_, _) => const ProfileScreen())],
@@ -135,6 +161,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 /// Plans and the exercise library, nested under `/workouts` so the
 /// Workouts tab keeps its own back stack.
 final _workoutRoutes = <RouteBase>[
+  GoRoute(
+    path: 'history',
+    builder: (_, _) => const HistoryScreen(),
+    routes: [
+      GoRoute(
+        path: ':workoutId',
+        builder: (_, state) => HistoryWorkoutScreen(workoutId: state.pathParameters['workoutId']!),
+      ),
+    ],
+  ),
   GoRoute(
     path: 'exercises',
     builder: (_, _) => const ExerciseLibraryScreen(),

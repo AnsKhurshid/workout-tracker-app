@@ -617,3 +617,16 @@ Ans asked for a layer between a plan and its exercises: plan → days → exerci
 | Local schema v4 and Supabase migration `20261222000200_plan_days.sql` move existing plan exercises into a "Day 1" of their plan. | Plans made before the change keep everything. |
 | Screens: the plan screen lists days (drag to reorder, start, edit, duplicate, delete); the day screen holds the exercise list that used to be on the plan screen. | |
 
+## 21. Phase 5 changes to the design
+
+| Change | Reason |
+|---|---|
+| Statistics are computed in pure Dart (`progress/domain/training_stats.dart`) from one flat list of sets of completed workouts. | Easy to test; data per user is small. Can move to SQL later if needed. |
+| Estimated 1RM: Epley, and a single rep counts as the weight itself. | Epley overstates 1-rep sets (×1.033). |
+| Weeks run Monday to Sunday in the device's local time. Streak = weeks in a row with a completed workout; the current week counts once it has one, so the streak only breaks after a whole week off. | Open question 3; rest days don't break it. |
+| Today's workout = next day (after the last one done) of the active plan done least recently; rest days are passed over and named on the card. | Open question 2, adapted to plan days. |
+| Finished (completed) workouts can be edited with the same set controls as the active workout, without the rest timer. Discarded workouts are read-only. | Spec: edit past workouts. |
+| When editing a past workout, "previous" means the last workout before it started. | Hints stay meaningful for old workouts. |
+| Deleting a workout is a soft delete of it, its exercises and sets. | Syncs in Phase 6. |
+| Charts use `fl_chart`; dates use `intl`. | Planned in §3. |
+

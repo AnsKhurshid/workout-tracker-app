@@ -9,6 +9,8 @@ import '../../../../core/widgets/state_views.dart';
 import '../../../../routing/routes.dart';
 import '../../../exercises/presentation/exercise_providers.dart';
 import '../../../exercises/presentation/widgets/exercise_tile.dart';
+import '../../../workouts/domain/workout.dart';
+import '../../../workouts/presentation/workout_providers.dart';
 import '../../domain/workout_plan.dart';
 import '../plan_providers.dart';
 import '../widgets/plan_dialogs.dart';
@@ -52,6 +54,8 @@ class WorkoutsScreen extends ConsumerWidget {
             return ListView(
               padding: AppSpacing.screenPadding.copyWith(bottom: 96),
               children: [
+                const _HistoryCard(),
+                AppSpacing.gapXs,
                 const _LibraryCard(),
                 AppSpacing.gapLg,
                 if (list.isEmpty)
@@ -95,6 +99,32 @@ class _SectionHeader extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: AppSpacing.xs),
     child: Text(title, style: context.text.titleMedium),
   );
+}
+
+class _HistoryCard extends ConsumerWidget {
+  const _HistoryCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref
+        .watch(historyProvider)
+        .value
+        ?.where((h) => h.workout.status == WorkoutStatus.completed)
+        .length;
+    return Card(
+      child: ListTile(
+        onTap: () => context.push(Routes.history),
+        leading: const Icon(Icons.history_rounded),
+        title: const Text('History'),
+        subtitle: Text(
+          count == null || count == 0
+              ? 'Your finished workouts'
+              : '$count workout${count == 1 ? '' : 's'} logged · view, edit or delete',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+      ),
+    );
+  }
 }
 
 class _LibraryCard extends ConsumerWidget {
